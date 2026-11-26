@@ -1,31 +1,38 @@
 ---
-title: "Install Filament QR"
+title: "Install Filament QR Code"
 sidebarTitle: "Installation"
-description: "Install the linkxtr/filament-qr package with Composer, register the plugin in your Filament panel, and publish assets."
+description: "Install the linkxtr/filament-qrcode package with Composer, register the plugin in your Filament panel, and publish assets."
 ---
 
-Install Filament QR in your Laravel application using Composer.
+Install Filament QR Code (`linkxtr/filament-qrcode`) in your Laravel application using Composer.
+
+## Requirements
+
+- **PHP**: `^8.4` (`8.4` or `8.5`)
+- **Laravel**: `12.x` or `13.x`
+- **Filament**: `^5.0`
+- **Core Engine**: `linkxtr/laravel-qrcode ^3.0` (installed automatically)
 
 <Steps>
   <Step title="Require the package">
     Run the Composer require command in your project root:
 
     ```bash
-    composer require linkxtr/filament-qr
+    composer require linkxtr/filament-qrcode
     ```
 
-    Composer resolves `linkxtr/filament-qr` and its dependencies, including `linkxtr/laravel-qrcode`.
+    Composer resolves `linkxtr/filament-qrcode` and its dependencies, including `linkxtr/laravel-qrcode`.
   </Step>
 
   <Step title="Register the panel plugin">
-    Open your Filament panel provider, typically located at `app/Providers/Filament/AdminPanelProvider.php`, and register `FilamentQrPlugin`:
+    Open your Filament panel provider, typically located at `app/Providers/Filament/AdminPanelProvider.php`, and register `FilamentQrCodePlugin`:
 
     ```php app/Providers/Filament/AdminPanelProvider.php
     namespace App\Providers\Filament;
 
     use Filament\Panel;
     use Filament\PanelProvider;
-    use Linkxtr\FilamentQr\FilamentQrPlugin;
+    use Linkxtr\FilamentQrCode\FilamentQrCodePlugin;
 
     class AdminPanelProvider extends PanelProvider
     {
@@ -35,7 +42,7 @@ Install Filament QR in your Laravel application using Composer.
                 ->default()
                 ->id('admin')
                 ->path('admin')
-                ->plugin(FilamentQrPlugin::make());
+                ->plugin(FilamentQrCodePlugin::make());
         }
     }
     ```
@@ -45,20 +52,20 @@ Install Filament QR in your Laravel application using Composer.
     If you want to customize application-wide default dimensions, format, error correction, or modal settings, publish the configuration file:
 
     ```bash
-    php artisan vendor:publish --tag="filament-qr-config"
+    php artisan vendor:publish --tag="filament-qrcode-config"
     ```
 
-    This copies `config/filament-qr.php` into your Laravel configuration directory.
+    This copies `config/filament-qrcode.php` into your Laravel configuration directory.
   </Step>
 
   <Step title="Publish views (optional)">
     To adjust the HTML markup or Tailwind classes of table columns or infolist entries:
 
     ```bash
-    php artisan vendor:publish --tag="filament-qr-views"
+    php artisan vendor:publish --tag="filament-qrcode-views"
     ```
 
-    The Blade templates will be placed in `resources/views/vendor/filament-qr/`.
+    The Blade templates will be placed in `resources/views/vendor/filament-qrcode/`.
   </Step>
 </Steps>
 

@@ -1,59 +1,48 @@
 ---
-title: "Filament QR Configuration Guide"
+title: "Filament QR Code Configuration"
 sidebarTitle: "Configuration"
-description: "Configure global defaults, rendering dimensions, preview modal behavior, and color schemes."
+description: "Configure global defaults, rendering dimensions, preview modal behavior, and color schemes for linkxtr/filament-qrcode."
 ---
 
-After running `php artisan vendor:publish --tag="filament-qr-config"`, the configuration file is available at `config/filament-qr.php`.
+After running `php artisan vendor:publish --tag="filament-qrcode-config"`, the configuration file is available at `config/filament-qrcode.php`.
 
 ## Full configuration structure
 
-```php config/filament-qr.php
-<?php
-
+```php config/filament-qrcode.php
 return [
-    /*
-    |--------------------------------------------------------------------------
-    | Default QR Code Configuration
-    |--------------------------------------------------------------------------
-    |
-    | Default values applied across Filament table columns, infolist entries,
-    | and actions when not overridden via fluent component setters.
-    |
-    */
     'defaults' => [
-        'size' => 160,
-        'margin' => 1,
-        'format' => 'svg', // svg, png, webp
-        'error_correction' => 'M', // L, M, Q, H
-        'color' => '#000000',
-        'background_color' => '#ffffff',
+        'format' => env('FILAMENT_QR_CODE_FORMAT', 'svg'),
+        'size' => (int) (env('FILAMENT_QR_CODE_SIZE') ?? 400),
+        'margin' => (int) (env('FILAMENT_QR_CODE_MARGIN') ?? 4),
+        'color' => env('FILAMENT_QR_CODE_COLOR', '0,0,0'),
+        'background_color' => env('FILAMENT_QR_CODE_BACKGROUND_COLOR', '255,255,255'),
+        'error_correction' => env('FILAMENT_QR_CODE_ERROR_CORRECTION', 'M'),
     ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | Preview Modal Settings
-    |--------------------------------------------------------------------------
-    |
-    | Default settings for the zoom/preview modal opened on click.
-    |
-    */
     'preview' => [
-        'modal_width' => 'sm',
-        'render_size' => 320,
+        'modal_width' => env('FILAMENT_QR_CODE_PREVIEW_MODAL_WIDTH', 'sm'),
+        'render_size' => (int) (env('FILAMENT_QR_CODE_PREVIEW_SIZE') ?? 320),
     ],
 ];
 ```
 
+## Resolution order
+
+Configuration values follow a strict 4-tier inheritance model:
+
+1. Explicit fluent setter on the component, such as `->qrSize(200)`.
+2. `config('filament-qrcode.defaults.*')`.
+3. `config('qrcode.*')` inherited from `linkxtr/laravel-qrcode` (set a key in `filament-qrcode.php` to `null` to inherit from here).
+4. Built-in fallbacks (`size: 160`, `margin: 1`, `format: 'svg'`, `error_correction: 'M'`, `color: '#000000'`, `background_color: '#ffffff'`).
+
 ## Options reference
 
-| Key | Type | Default | Description |
-|---|---|---|---|
-| `defaults.size` | `int` | `160` | Default pixel dimensions (width/height) when not specified. |
-| `defaults.margin` | `int` | `1` | Default quiet-zone modules surrounding the QR code. |
-| `defaults.format` | `string` | `'svg'` | Default export format (`svg`, `png`, `webp`). |
-| `defaults.error_correction` | `string` | `'M'` | Default error correction level (`L`, `M`, `Q`, `H`). |
-| `defaults.color` | `string` | `'#000000'` | Default foreground color HEX. |
-| `defaults.background_color` | `string` | `'#ffffff'` | Default background color HEX. |
-| `preview.modal_width` | `string` | `'sm'` | Filament modal width preset for preview modals. |
-| `preview.render_size` | `int` | `320` | Pixel size for rendering enlarged QR code inside preview modals. |
+| Key | Env Variable | Type | Default | Description |
+|---|---|---|---|---|
+| `defaults.format` | `FILAMENT_QR_CODE_FORMAT` | `string` | `'svg'` | Output format (`svg`, `png`, `webp`, `eps`). |
+| `defaults.size` | `FILAMENT_QR_CODE_SIZE` | `int` | `400` | Pixel size. |
+| `defaults.margin` | `FILAMENT_QR_CODE_MARGIN` | `int` | `4` | Quiet-zone modules. |
+| `defaults.color` | `FILAMENT_QR_CODE_COLOR` | `string` | `'0,0,0'` | Foreground: HEX, RGB list, or Filament token. |
+| `defaults.background_color` | `FILAMENT_QR_CODE_BACKGROUND_COLOR` | `string` | `'255,255,255'` | Background: HEX, RGB list, or Filament token. |
+| `defaults.error_correction` | `FILAMENT_QR_CODE_ERROR_CORRECTION` | `string` | `'M'` | `L`, `M`, `Q`, or `H`. |
+| `preview.modal_width` | `FILAMENT_QR_CODE_PREVIEW_MODAL_WIDTH` | `string` | `'sm'` | Filament modal width for the preview modal. |
+| `preview.render_size` | `FILAMENT_QR_CODE_PREVIEW_SIZE` | `int` | `320` | Pixel size inside the preview modal. |

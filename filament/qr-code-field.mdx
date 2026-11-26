@@ -1,0 +1,63 @@
+---
+title: "Filament Form QR Code Field"
+sidebarTitle: "Form Field"
+description: "Show a live, reactive QR code preview inside Filament form schemas with copy and download buttons."
+---
+
+`QrCodeField` renders a live QR code preview card inside any Filament form schema.
+
+## Basic usage
+
+```php
+use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Utilities\Get;
+use Linkxtr\FilamentQrCode\Forms\Components\QrCodeField;
+
+TextInput::make('target_url')
+    ->label('Landing Page URL')
+    ->live(onBlur: true),
+
+QrCodeField::make('qr_preview')
+    ->label('Dynamic QR Preview')
+    ->payload(fn (Get $get): string => (string) ($get('target_url') ?: 'https://linkx.tr'))
+    ->qrSize(200)
+    ->qrMargin(2)
+    ->qrColor('primary')
+    ->downloadable()
+    ->copyable();
+```
+
+The preview updates when the fields that the `payload()` closure reads change.
+
+## Styling
+
+`QrCodeField` uses the same `HasQrCodeStyling` methods as the table column and infolist entry:
+
+```php
+QrCodeField::make('qr')
+    ->payload('https://linkx.tr')
+    ->qrFormat('svg')
+    ->qrBackgroundColor('#f8fafc')
+    ->qrGradient(from: '#0284c7', to: '#4f46e5', type: 'vertical')
+    ->qrEyeStyle(\Linkxtr\QrCode\Enums\EyeStyle::CIRCLE)
+    ->qrStyle(\Linkxtr\QrCode\Enums\Style::ROUND, 0.75);
+```
+
+## Interactions
+
+- **`downloadable(bool|Closure $condition = true)`**: Shows a download button.
+- **`copyable(bool|Closure $condition = true)`**: Shows a copy button.
+- **`copyMessage(string|Closure $message)`**: Sets the copy confirmation text.
+- **`downloadFilename(string|Closure $filename)`**: Sets the download file name.
+
+## Direct generator access
+
+Use `configureQrUsing()` to change the live `Linkxtr\QrCode\Generator`. The generator is immutable, so return the modified instance:
+
+```php
+use Linkxtr\QrCode\Generator;
+
+QrCodeField::make('qr')
+    ->payload('https://linkx.tr')
+    ->configureQrUsing(fn (Generator $qr): Generator => $qr->gray(20, 95));
+```

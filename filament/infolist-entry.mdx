@@ -12,7 +12,7 @@ Add `QrCodeEntry` to your resource infolist schema:
 
 ```php
 use Filament\Infolists\Infolist;
-use Linkxtr\FilamentQr\Infolists\Entries\QrCodeEntry;
+use Linkxtr\FilamentQrCode\Infolists\Entries\QrCodeEntry;
 
 public static function infolist(Infolist $infolist): Infolist
 {
@@ -39,17 +39,19 @@ QrCodeEntry::make('auth_secret')
 
 ## Wi-Fi network credential display
 
-Generate scannable Wi-Fi setup codes for guest portals or IoT devices:
+Generate scannable Wi-Fi setup codes for guest portals or IoT devices using `linkxtr/laravel-qrcode` DataTypes:
 
 ```php
+use Linkxtr\FilamentQrCode\Infolists\Entries\QrCodeEntry;
+use Linkxtr\QrCode\DataTypes\WiFi;
+
 QrCodeEntry::make('guest_wifi')
     ->label('Guest Wi-Fi Access')
     ->qrSize(240)
-    ->asWifi(
-        ssid: fn ($record) => $record->network_ssid,
-        password: fn ($record) => $record->network_key,
-        encryption: 'WPA'
-    );
+    ->payload(fn ($record): WiFi => new WiFi(
+        ssid: $record->network_ssid,
+        password: $record->network_key,
+    ));
 ```
 
 ## Brand styling and logos

@@ -1,94 +1,153 @@
 ---
-title: "Filament QR Fluent API Reference"
+title: "Filament QR Code Fluent API Reference"
 sidebarTitle: "API Reference"
-description: "Complete method signatures and documentation for all Filament QR classes and traits."
+description: "Complete method signatures and documentation for all linkxtr/filament-qrcode classes and traits."
 ---
 
 ## `HasQrCodeStyling` Trait
 
-Available on `QrCodeColumn`, `QrCodeEntry`, `DownloadQrAction`, and `DownloadQrBulkAction`.
+Available on `QrCodeColumn`, `QrCodeEntry`, `QrCodeField`, `DownloadQrCodeAction`, and `DownloadQrCodeBulkAction`.
 
 | Method | Parameters | Return Type | Description |
 |---|---|---|---|
+| `configureQrUsing` | `Closure $callback` | `static` | Receives the live `Linkxtr\QrCode\Generator` (`$qr`, `$generator`, `$record`). Return the modified generator. |
 | `qrSize` | `int \| Closure $size` | `static` | Sets the QR code pixel dimension. |
 | `getQrSize` | None | `int` | Resolves the evaluated size or default from config. |
 | `qrMargin` | `int \| Closure $margin` | `static` | Sets the quiet-zone margin in modules. |
 | `getQrMargin` | None | `int` | Resolves evaluated margin. |
-| `qrFormat` | `QrFormat \| string \| Closure $format` | `static` | Sets output format (`svg`, `png`, `webp`). |
-| `getQrFormat` | None | `string` | Returns format string. |
+| `qrFormat` | `Format \| string \| Closure $format` | `static` | Sets output format (`svg`, `png`, `webp`, or `eps`). |
+| `getQrFormat` | None | `string` | Returns resolved format string. |
+| `svg` / `png` / `webp` / `eps` | None | `static` | Shorthand helpers for `qrFormat(Format::...)`. |
 | `qrErrorCorrection` | `ErrorCorrectionLevel \| string \| Closure $level` | `static` | Sets error correction level (`L`, `M`, `Q`, `H`). |
 | `getQrErrorCorrection` | None | `string` | Returns error correction code. |
 | `qrColor` | `string \| Closure $color` | `static` | Sets foreground color or Filament token. |
-| `getQrColor` | None | `string` | Resolves color token into HEX string. |
+| `getQrColor` | None | `string` | Resolves color token into HEX/RGB string. |
 | `qrBackgroundColor` | `string \| Closure $color` | `static` | Sets background color or Filament token. |
-| `getQrBackgroundColor` | None | `string` | Resolves background color token into HEX string. |
-| `qrGradient` | `string $from, string $to, string $type = 'vertical'` | `static` | Configures foreground linear gradient. |
-| `getQrGradient` | None | `?array` | Returns gradient array or `null`. |
-| `qrEyeColor` | `int $eyeIndex, string $inner, string $outer` | `static` | Overrides inner/outer color for finder eye 0, 1, or 2. |
-| `getQrEyeColors` | None | `?array` | Returns configured eye colors. |
+| `getQrBackgroundColor` | None | `string` | Resolves background color token into HEX/RGB string. |
+| `qrGradient` | `string \| Closure $from, string \| Closure $to, GradientType \| string \| Closure $type = 'vertical'` | `static` | Configures foreground linear gradient. |
+| `getQrGradient` | None | `?array` | Returns resolved gradient array or `null`. |
+| `qrEyeColor` | `int $eyeIndex, string \| Closure $inner, string \| Closure \| null $outer = null` | `static` | Overrides inner/outer color for finder eye `0`, `1`, or `2`. |
+| `qrEyeColors` | `string \| array \| Closure $innerOrConfig, string \| Closure \| null $outer = null` | `static` | Sets inner/outer colors across all three eyes or passes a full per-eye map. |
+| `getQrEyeColors` | None | `?array` | Returns resolved eye color map. |
+| `qrEyeStyle` | `EyeStyle \| string \| Closure $style` | `static` | Sets outer finder eye shape (`square`, `circle`, `pointy`). |
+| `getQrEyeStyle` | None | `?string` | Returns evaluated eye style. |
+| `qrInternalEyeStyle` | `EyeStyle \| string \| Closure $style` | `static` | Sets inner finder eye shape (`square`, `circle`, `pointy`). |
+| `getQrInternalEyeStyle` | None | `?string` | Returns evaluated internal eye style. |
+| `qrStyle` | `Style \| string \| Closure $style, float \| Closure \| null $size = null` | `static` | Sets module style (`square`, `dot`, `round`) and optional scale factor. |
+| `getQrStyle` / `getQrStyleSize` | None | `?string` / `?float` | Returns evaluated module style and size. |
 | `qrLogo` | `string \| Closure $path, float \| Closure $size = 0.2` | `static` | Configures center logo image and relative scale. |
 | `getQrLogoPath` | None | `?string` | Resolves evaluated logo file path. |
 | `getQrLogoSize` | None | `float` | Resolves evaluated logo size. |
+| `qrEncoding` | `string \| Closure $encoding` | `static` | Sets character encoding (default `'UTF-8'`). |
+| `getQrEncoding` | None | `string` | Returns evaluated character encoding. |
+| `toQrCodeConfig` | `?int $size = null` | `Config` | Builds a `Linkxtr\QrCode\DTOs\Config` instance for rendering. |
+| `resolveColorToken` | `string $color` | `string` | Resolves Filament theme tokens and shade notation into HEX. |
+| `getQrConfigurator` | `mixed $record = null` | `?Closure` | Returns the wrapped `configureQrUsing` closure bound with `$qr`, `$generator`, and `$record`. |
+
+### `configureQrUsing()` example
+
+```php
+use Linkxtr\FilamentQrCode\Tables\Columns\QrCodeColumn;
+use Linkxtr\QrCode\Generator;
+
+QrCodeColumn::make('invoice_url')
+    ->configureQrUsing(fn (Generator $qr, $record): Generator => $qr
+        ->gray(20, 95)
+        ->cache(3600));
+```
 
 ---
 
-## `HasPayloadFormatters` Trait
+## `HasPayload` Trait
 
-Available on `QrCodeColumn`, `QrCodeEntry`, `DownloadQrAction`, and `DownloadQrBulkAction`.
+Available on `QrCodeColumn`, `QrCodeEntry`, `QrCodeField`, `DownloadQrCodeAction`, and `DownloadQrCodeBulkAction`.
 
 | Method | Parameters | Return Type | Description |
 |---|---|---|---|
-| `asUrl` | `string \| Closure $url` | `static` | Formats payload as a direct URL. |
-| `asWifi` | `string \| Closure $ssid, string \| Closure \| null $password = null, string \| Closure $encryption = 'WPA', bool \| Closure $hidden = false` | `static` | Formats payload as a Wi-Fi setup string. |
-| `asEmail` | `string \| Closure $email, string \| Closure \| null $subject = null, string \| Closure \| null $body = null` | `static` | Formats payload as `mailto:` URI. |
-| `asSms` | `string \| Closure $phone, string \| Closure \| null $message = null` | `static` | Formats payload as `smsto:` URI. |
-| `formatPayloadUsing` | `Closure $callback` | `static` | Registers custom formatting closure. |
-| `resolveFormattedPayload` | `mixed $raw` | `?string` | Evaluates raw state through registered formatter. |
+| `payload` | `string \| Stringable \| Closure \| null $payload` | `static` | Sets the payload or a `laravel-qrcode` `Stringable` DataType. |
+| `formatPayloadUsing` | `Closure $callback` | `static` | Transforms the resolved state into a `string` or `Stringable` DataType. |
+| `resolveFormattedPayload` | `mixed $raw` | `?string` | Evaluates raw state through the formatter and casts to string. |
+
+---
+
+## `HasQrInteractions` Trait
+
+Available on `QrCodeColumn`, `QrCodeEntry`, and `QrCodeField`.
+
+| Method | Parameters | Return Type | Description |
+|---|---|---|---|
+| `downloadable` | `bool \| Closure $condition = true` | `static` | Enables download action/button (default `false`). |
+| `isDownloadable` | None | `bool` | Returns whether download is enabled. |
+| `downloadFilename` | `string \| Closure $filename` | `static` | Sets the download file name. |
+| `getDownloadFilename` | None | `string` | Resolves the download file name (defaults to `qr-{key}`). |
+| `previewable` | `bool \| Closure $condition = true` | `static` | Enables the preview modal (default `true`). |
+| `isPreviewable` | None | `bool` | Returns whether the preview modal is enabled. |
+| `previewSize` | `int \| Closure $size` | `static` | Sets the preview pixel size (defaults to `config('filament-qrcode.preview.render_size')` or `320`). |
+| `getPreviewSize` | None | `int` | Resolves preview pixel size. |
+| `previewHeading` | `string \| Closure $heading` | `static` | Sets the preview modal heading (default `'QR Code Preview'`). |
+| `getPreviewHeading` | None | `string` | Resolves preview modal heading. |
+| `copyable` | `bool \| Closure $condition = true` | `static` | Enables the copy button (default `true`). |
+| `isCopyable` | None | `bool` | Returns whether the copy button is enabled. |
+| `copyMessage` | `string \| Closure $message` | `static` | Sets the copy confirmation text (default `'Copied to clipboard!'`). |
+| `getCopyMessage` | None | `string` | Resolves copy confirmation message. |
+| `renderQrCode` | None | `?string` | Renders the inline SVG string or base64 data URI. |
+| `renderPreviewQrCode` | None | `?string` | Renders the enlarged QR code at `getPreviewSize()`. |
 
 ---
 
 ## `QrCodeColumn`
 
-Extends `Filament\Tables\Columns\Column`.
+Extends `Filament\Tables\Columns\Column`. Uses `HasPayload`, `HasQrCodeStyling`, and `HasQrInteractions`.
 
 | Method | Parameters | Return Type | Description |
 |---|---|---|---|
-| `payload` | `Closure $callback` | `static` | Sets custom closure to resolve raw state from record. |
-| `downloadable` | `bool \| Closure $condition = true` | `static` | Toggles click-to-download behavior. |
-| `isDownloadable` | None | `bool` | Returns whether click-to-download is active. |
-| `previewable` | `bool \| Closure $condition = true` | `static` | Toggles click-to-preview modal behavior. |
-| `isPreviewable` | None | `bool` | Returns whether preview modal is enabled. |
-| `getQrPayload` | None | `?string` | Resolves final formatted payload string. |
-| `renderQrCode` | None | `?string` | Renders the SVG string or base64 data URI. |
+| `getQrPayload` | None | `?string` | Resolves final formatted payload string from `payload()` or column state. |
 
 ---
 
 ## `QrCodeEntry`
 
-Extends `Filament\Infolists\Components\Entry`.
+Extends `Filament\Infolists\Components\Entry`. Uses `HasPayload`, `HasQrCodeStyling`, and `HasQrInteractions`.
 
 | Method | Parameters | Return Type | Description |
 |---|---|---|---|
-| `payload` | `Closure $callback` | `static` | Sets custom closure to resolve raw state from record. |
-| `getQrPayload` | None | `?string` | Resolves final formatted payload string. |
-| `renderQrCode` | None | `?string` | Renders the SVG string or base64 data URI. |
+| `record` | `Model \| array \| Closure \| string \| null $record` | `static` | Binds the record/model to the entry. |
+| `getQrPayload` | None | `?string` | Resolves final formatted payload string from `payload()` or entry state. |
 
 ---
 
-## `DownloadQrAction`
+## `QrCodeField`
 
-Extends `Filament\Actions\Action`.
+Extends `Filament\Forms\Components\Field`. Uses `HasPayload`, `HasQrCodeStyling`, and `HasQrInteractions`. Dehydration is disabled by default (`dehydrated(false)`). See [Form Field](/filament/qr-code-field).
 
 | Method | Parameters | Return Type | Description |
 |---|---|---|---|
-| `filename` | `string $name` | `static` | Sets base download filename (without extension). |
+| `getQrPayload` | None | `?string` | Resolves final formatted payload string from `payload()` or field state. |
 
 ---
 
-## `DownloadQrBulkAction`
+## `DownloadQrCodeAction`
 
-Extends `Filament\Actions\BulkAction`.
+Extends `Filament\Actions\Action`. Uses `HasPayload` and `HasQrCodeStyling`. Default action name: `'downloadQr'`.
 
 | Method | Parameters | Return Type | Description |
 |---|---|---|---|
-| `archiveFilename` | `string $name` | `static` | Sets base name for the generated ZIP archive. |
+| `filename` | `string \| Closure $name` | `static` | Sets base download filename without extension (default `'qrcode'`). |
+| `getFilename` | None | `string` | Resolves the download filename. |
+| `resolvePayloadForRecord` | `mixed $record` | `?string` | Resolves the formatted payload for a given record. |
+
+---
+
+## `DownloadQrCodeBulkAction`
+
+Extends `Filament\Actions\BulkAction`. Uses `HasPayload` and `HasQrCodeStyling`. Default action name: `'downloadQrBulk'`.
+
+| Method | Parameters | Return Type | Description |
+|---|---|---|---|
+| `filename` | `string \| Closure $name` | `static` | Sets base name for the generated ZIP archive (default `'qrcodes.zip'`). |
+| `getFilename` | None | `string` | Resolves the `.zip` archive filename. |
+| `recordFilename` | `string \| Closure $callback` | `static` | Sets filename per record inside the ZIP (receives `$record`, `$index`, `$format`). |
+| `getRecordFilename` | `mixed $record, int $index = 1` | `string` | Resolves the per-record filename without extension. |
+| `resolveEntryFilename` | `mixed $record, int $index = 0, ?string $format = null` | `string` | Resolves the per-record filename with extension. |
+| `getQrPayload` | `mixed $record` | `?string` | Resolves the formatted payload for a given record. |
+| `records` | `EloquentCollection \| Collection $records` | `static` | Explicitly binds a collection of records for programmatic invocation. |

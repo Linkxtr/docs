@@ -1,10 +1,10 @@
 ---
 title: "QR Code Styling, Colors & Branding"
 sidebarTitle: "Styling & Colors"
-description: "Customize dimensions, margins, theme palette tokens, gradients, finder eyes, and embedded logos."
+description: "Customize dimensions, margins, theme palette tokens, gradients, module styles, finder eyes, embedded logos, and direct generator configuration."
 ---
 
-Both `QrCodeColumn`, `QrCodeEntry`, `DownloadQrAction`, and `DownloadQrBulkAction` use the `HasQrCodeStyling` trait to provide a uniform, fluent configuration API.
+All Filament QR Code components and actions (`QrCodeColumn`, `QrCodeEntry`, `QrCodeField`, `DownloadQrCodeAction`, and `DownloadQrCodeBulkAction`) use the `HasQrCodeStyling` trait to provide a uniform, fluent configuration API.
 
 ## Sizing and quiet zones
 
@@ -16,24 +16,25 @@ $component
 
 ## Theme color palette tokens
 
-Filament QR automatically resolves Filament color tokens into theme-consistent hex codes:
+Filament QR Code automatically resolves Filament color tokens via `FilamentColor::getColor()` into theme-consistent hex codes (with shade notation support like `primary-600`, `primary.600`, or `primary:600`), falling back to built-in defaults when outside a panel context:
 
-| Token | Resolved Default HEX |
+| Token | Fallback HEX |
 |---|---|
-| `'primary'` | `#fbbf24` |
+| `'primary'` | `#fe9a00` |
 | `'danger'` | `#ef4444` |
 | `'gray'` | `#6b7280` |
 | `'info'` | `#3b82f6` |
 | `'success'` | `#10b981` |
 | `'warning'` | `#f59e0b` |
+| `'secondary'` | `#64748b` |
 
 ```php
 $component
-    ->qrColor('primary')
-    ->qrBackgroundColor('gray');
+    ->qrColor('primary-600')
+    ->qrBackgroundColor('gray-50');
 ```
 
-You can also pass any standard CSS HEX string:
+You can also pass any standard CSS HEX string or `rgb(...)` / `rgba(...)` value:
 
 ```php
 $component
@@ -46,10 +47,12 @@ $component
 Add multi-stop linear gradients to the QR code foreground:
 
 ```php
+use Linkxtr\QrCode\Enums\GradientType;
+
 $component->qrGradient(
     from: '#3b82f6',
     to: '#9333ea',
-    type: 'vertical' // 'vertical', 'horizontal', 'diagonal', 'inverse_diagonal', 'radial'
+    type: GradientType::VERTICAL, // or 'vertical', 'horizontal', 'diagonal', 'inverse_diagonal', 'radial'
 );
 ```
 
@@ -57,9 +60,23 @@ $component->qrGradient(
   Gradients render natively in SVG. For raster formats (PNG, WebP), `ext-imagick` is required.
 </Note>
 
+## Module & finder eye styles
+
+Customize the shape of data modules and corner finder eyes using `linkxtr/laravel-qrcode` enums or strings:
+
+```php
+use Linkxtr\QrCode\Enums\EyeStyle;
+use Linkxtr\QrCode\Enums\Style;
+
+$component
+    ->qrStyle(Style::ROUND, 0.75)           // square, dot, round
+    ->qrEyeStyle(EyeStyle::CIRCLE)          // square, circle, pointy
+    ->qrInternalEyeStyle(EyeStyle::POINTY); // square, circle, pointy
+```
+
 ## Custom finder eye colors
 
-QR codes feature three square finder patterns in the corners (indices `0`, `1`, and `2`). You can customize the inner pupil and outer frame of each finder eye independently:
+QR codes feature three square finder patterns in the corners (indices `0`, `1`, and `2`). You can customize each finder eye independently with `qrEyeColor()`, or style all three at once with `qrEyeColors()`:
 
 ```php
 $component
@@ -69,6 +86,9 @@ $component
     ->qrEyeColor(eyeIndex: 1, inner: '#3b82f6', outer: '#1e40af')
     // Bottom-left eye
     ->qrEyeColor(eyeIndex: 2, inner: '#10b981', outer: '#065f46');
+
+// Or apply the same inner/outer colors to all three eyes
+$component->qrEyeColors(inner: '#0ea5e9', outer: '#0f172a');
 ```
 
 ## Embedded logos
@@ -79,7 +99,54 @@ Embed a company logo or icon in the center of the QR code:
 $component
     ->qrLogo(
         path: public_path('images/brand-logo.png'),
-        size: 0.2 // Fraction of the total QR code size (0.1 to 0.3 recommended)
+        size: 0.2, // Fraction of the total QR code size (0.1 to 0.3 recommended)
     )
     ->qrErrorCorrection('H'); // High error correction reserves 30% redundancy for the logo
+```
+
+## Direct generator customization (`configureQrUsing`)
+
+For any advanced [`linkxtr/laravel-qrcode`](https://github.com/Linkxtr/laravel-qrcode) feature not covered by a dedicated fluent setter — such as CMYK color spaces, grayscale rendering, render caching, or your own custom macros — pass a closure to `configureQrUsing()`.
+
+The closure runs immediately before `generate()` and supports Filament dependency injection for `$qr`, `$generator`, typed `Linkxtr\QrCode\Generator`, and `$record`.
+
+<Note>
+  `Linkxtr\QrCode\Generator` is immutable — always return the modified `Generator` instance from your closure.
+</Note>
+
+### Grayscale & caching
+
+```php
+use Linkxtr\FilamentQrCode\Tables\Columns\QrCodeColumn;
+use Linkxtr\QrCode\Generator;
+
+QrCodeColumn::make('invoice_url')
+    ->configureQrUsing(fn (Generator $qr, $record): Generator => $qr
+        ->gray(20, 95)
+        ->cache(3600));
+```
+
+### Print-ready CMYK (EPS)
+
+```php
+use Linkxtr\FilamentQrCode\Actions\DownloadQrCodeAction;
+use Linkxtr\QrCode\Generator;
+
+DownloadQrCodeAction::make()
+    ->eps()
+    ->qrSize(800)
+    ->configureQrUsing(fn (Generator $qr): Generator => $qr
+        ->cmyk(0, 85, 100, 0)
+        ->withoutCache());
+```
+
+### Custom `QrCode` macros
+
+```php
+use Linkxtr\FilamentQrCode\Infolists\Entries\QrCodeEntry;
+use Linkxtr\QrCode\Generator;
+
+QrCodeEntry::make('badge_url')
+    ->configureQrUsing(fn (Generator $qr, $record): Generator => $qr
+        ->brandPreset($record->organization->theme));
 ```

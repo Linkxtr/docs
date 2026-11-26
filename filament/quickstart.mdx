@@ -1,7 +1,7 @@
 ---
-title: "Filament QR Quickstart"
+title: "Filament QR Code Quickstart"
 sidebarTitle: "Quickstart"
-description: "Get started with QR code columns, infolist entries, and download actions in under 5 minutes."
+description: "Get started with QR code columns, infolist entries, form previews, and download actions in under 5 minutes."
 ---
 
 This guide shows you how to integrate QR codes into your Filament resources.
@@ -12,7 +12,7 @@ Open a Filament resource table definition, such as `app/Filament/Resources/Order
 
 ```php
 use Filament\Tables\Table;
-use Linkxtr\FilamentQr\Tables\Columns\QrCodeColumn;
+use Linkxtr\FilamentQrCode\Tables\Columns\QrCodeColumn;
 
 public static function table(Table $table): Table
 {
@@ -35,7 +35,7 @@ Add a `QrCodeEntry` to your resource infolist schema:
 
 ```php
 use Filament\Infolists\Infolist;
-use Linkxtr\FilamentQr\Infolists\Entries\QrCodeEntry;
+use Linkxtr\FilamentQrCode\Infolists\Entries\QrCodeEntry;
 
 public static function infolist(Infolist $infolist): Infolist
 {
@@ -44,36 +44,76 @@ public static function infolist(Infolist $infolist): Infolist
             QrCodeEntry::make('uuid')
                 ->label('Validation QR Code')
                 ->qrSize(240)
-                ->asUrl(fn ($record) => route('tickets.verify', $record)),
+                ->payload(fn ($record): string => route('tickets.verify', $record)),
         ]);
 }
 ```
 
 The infolist entry displays a centered, high-contrast QR code with a monospace text readout of the resolved URL underneath.
 
-## 3. Add table download actions
+## 3. Show a live QR preview in a form
+
+Add a reactive `QrCodeField` to any Filament form schema:
+
+```php
+use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Utilities\Get;
+use Linkxtr\FilamentQrCode\Forms\Components\QrCodeField;
+
+TextInput::make('target_url')
+    ->label('Landing Page URL')
+    ->live(onBlur: true),
+
+QrCodeField::make('qr_preview')
+    ->label('Dynamic QR Preview')
+    ->payload(fn (Get $get): string => (string) ($get('target_url') ?: 'https://linkx.tr'))
+    ->qrSize(200)
+    ->qrColor('primary')
+    ->downloadable()
+    ->copyable(),
+```
+
+## 4. Add table download actions
 
 Allow your users to download individual QR codes or batch-export records:
 
 ```php
 use Filament\Tables\Table;
-use Linkxtr\FilamentQr\Actions\DownloadQrAction;
-use Linkxtr\FilamentQr\Actions\DownloadQrBulkAction;
+use Linkxtr\FilamentQrCode\Actions\DownloadQrCodeAction;
+use Linkxtr\FilamentQrCode\Actions\DownloadQrCodeBulkAction;
 
 public static function table(Table $table): Table
 {
     return $table
         ->actions([
-            DownloadQrAction::make()
+            DownloadQrCodeAction::make()
                 ->filename(fn ($record) => "order-{$record->id}")
                 ->qrFormat('png')
                 ->qrSize(300),
         ])
         ->bulkActions([
-            DownloadQrBulkAction::make()
-                ->archiveFilename('orders-qr-export'),
+            DownloadQrCodeBulkAction::make()
+                ->filename('orders-qr-export'),
         ]);
 }
 ```
 
-Explore [Table Column](/filament/table-column) and [Infolist Entry](/filament/infolist-entry) for deep customization options.
+## 5. Customize the generator directly (`configureQrUsing`)
+
+Every component and action exposes `configureQrUsing()` to tap into the live `Linkxtr\QrCode\Generator` instance at render time for advanced `laravel-qrcode` features like grayscale, CMYK, caching, or custom macros:
+
+```php
+use Linkxtr\FilamentQrCode\Tables\Columns\QrCodeColumn;
+use Linkxtr\QrCode\Generator;
+
+QrCodeColumn::make('invoice_url')
+    ->configureQrUsing(fn (Generator $qr, $record): Generator => $qr
+        ->gray(20, 95)
+        ->cache(3600));
+```
+
+<Note>
+  `Linkxtr\QrCode\Generator` is immutable — always return the modified `Generator` instance from your closure.
+</Note>
+
+Explore [Table Column](/filament/table-column), [Infolist Entry](/filament/infolist-entry), [Form Field](/filament/qr-code-field), and [Styling & Colors](/filament/styling-and-colors) for deep customization options.

@@ -1,72 +1,73 @@
 ---
-title: "Payload Formatters & Data Types"
-sidebarTitle: "Payload Formatters"
-description: "Use fluent helpers for Wi-Fi networks, URLs, emails, SMS, and custom dynamic payloads."
+title: "Payload & Data Types"
+sidebarTitle: "Payload & Data Types"
+description: "Use HasPayload (payload() and formatPayloadUsing()) to pass strings, closures, or any Stringable laravel-qrcode DataType."
 ---
 
-Filament QR provides dedicated formatters via `HasPayloadFormatters` to generate structured payloads recognized by smartphone camera apps.
+Every Filament QR Code component and action (`QrCodeColumn`, `QrCodeEntry`, `QrCodeField`, `DownloadQrCodeAction`, and `DownloadQrCodeBulkAction`) shares the `HasPayload` trait.
 
-## Web URLs (`asUrl`)
+`HasPayload` accepts any `string`, `Stringable` object, or `Closure` — and delegates directly to [`linkxtr/laravel-qrcode`](https://github.com/Linkxtr/laravel-qrcode) DataTypes. Because every `laravel-qrcode` DataType implements `Stringable`, you can pass instances like `WiFi`, `VCard`, `Email`, `SMS`, `PhoneNumber`, or `WhatsApp` directly to `payload()` or return them from `formatPayloadUsing()`.
 
-Generates a standard URL payload:
+| Method | Parameters | Description |
+|---|---|---|
+| `payload()` | `string \| Stringable \| Closure \| null $payload` | Resolves the raw payload string or `Stringable` DataType. |
+| `formatPayloadUsing()` | `Closure $callback` | Transforms the resolved state or payload into a `string` or `Stringable` DataType. |
+
+## Plain strings and URLs
 
 ```php
+use Linkxtr\FilamentQrCode\Tables\Columns\QrCodeColumn;
+
 QrCodeColumn::make('website')
-    ->asUrl(fn ($record) => $record->website_url);
+    ->payload(fn ($record): string => $record->website_url);
 ```
 
-## Wi-Fi networks (`asWifi`)
-
-Generates a `WIFI:` configuration string that allows mobile devices to connect immediately upon scanning:
+## Wi-Fi networks (`WiFi`)
 
 ```php
+use Linkxtr\FilamentQrCode\Infolists\Entries\QrCodeEntry;
+use Linkxtr\QrCode\DataTypes\WiFi;
+
 QrCodeEntry::make('wifi')
-    ->asWifi(
-        ssid: fn ($record) => $record->ssid,
-        password: fn ($record) => $record->password,
-        encryption: 'WPA', // 'WPA', 'WEP', or 'nopass'
-        hidden: false
-    );
+    ->payload(fn ($record): WiFi => new WiFi(
+        ssid: $record->ssid,
+        password: $record->password,
+    ));
 ```
 
-Output format: `WIFI:S:<ssid>;T:<encryption>;P:<password>;H:<hidden>;;`
-
-## Email messages (`asEmail`)
-
-Generates a `mailto:` payload with prefilled recipient, subject, and body:
+## Contacts (`VCard`)
 
 ```php
+use Linkxtr\FilamentQrCode\Tables\Columns\QrCodeColumn;
+use Linkxtr\QrCode\DataTypes\VCard;
+
+QrCodeColumn::make('contact_qr')
+    ->payload(fn ($record): VCard => new VCard(
+        name: $record->name,
+        phone: $record->phone,
+        email: $record->email,
+    ));
+```
+
+## Email & communication (`Email`, `PhoneNumber`)
+
+Pass a `Stringable` DataType directly or transform an existing model attribute using `formatPayloadUsing()`:
+
+```php
+use Linkxtr\FilamentQrCode\Tables\Columns\QrCodeColumn;
+use Linkxtr\QrCode\DataTypes\Email;
+use Linkxtr\QrCode\DataTypes\PhoneNumber;
+
 QrCodeColumn::make('support_email')
-    ->asEmail(
-        email: 'support@example.com',
-        subject: fn ($record) => "Support Request for Order #{$record->id}",
-        body: 'Please describe your inquiry:'
-    );
+    ->formatPayloadUsing(fn (string $state): Email => new Email(
+        to: $state,
+        subject: 'Support Request',
+    ));
+
+QrCodeColumn::make('phone')
+    ->formatPayloadUsing(fn (string $state): PhoneNumber => new PhoneNumber($state));
 ```
 
-Output format: `mailto:support@example.com?subject=...&body=...`
+## Available `laravel-qrcode` DataTypes
 
-## SMS messages (`asSms`)
-
-Generates an `smsto:` payload that opens the device SMS composer:
-
-```php
-QrCodeColumn::make('sms')
-    ->asSms(
-        phone: fn ($record) => $record->phone_number,
-        message: 'CONFIRM'
-    );
-```
-
-Output format: `smsto:+15551234567:CONFIRM`
-
-## Custom formatters (`formatPayloadUsing`)
-
-When you need custom payload structures (such as vCards, JSON tokens, or proprietary protocols), use `formatPayloadUsing`:
-
-```php
-QrCodeColumn::make('contact_card')
-    ->formatPayloadUsing(function ($record) {
-        return "BEGIN:VCARD\nVERSION:3.0\nFN:{$record->name}\nTEL:{$record->phone}\nEMAIL:{$record->email}\nEND:VCARD";
-    });
-```
+`WiFi`, `VCard`, `MeCard`, `Email`, `PhoneNumber`, `SMS`, `WhatsApp`, `Telegram`, `Geo`, `CalendarEvent`, `BTC`, and `Ethereum`. See the [Data Types](/data-types/overview) reference for every constructor and option.

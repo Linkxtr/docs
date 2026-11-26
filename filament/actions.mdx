@@ -4,21 +4,21 @@ sidebarTitle: "Actions"
 description: "Export individual or bulk QR codes from Filament tables in SVG, PNG, or WebP."
 ---
 
-Filament QR includes pre-built table actions for single-record streaming downloads and multi-record bulk ZIP archives.
+Filament QR Code includes pre-built table actions for single-record streaming downloads and multi-record bulk ZIP archives.
 
-## Single download action (`DownloadQrAction`)
+## Single download action (`DownloadQrCodeAction`)
 
-Add `DownloadQrAction` to your table's row actions:
+Add `DownloadQrCodeAction` to your table's row actions:
 
 ```php
 use Filament\Tables\Table;
-use Linkxtr\FilamentQr\Actions\DownloadQrAction;
+use Linkxtr\FilamentQrCode\Actions\DownloadQrCodeAction;
 
 public static function table(Table $table): Table
 {
     return $table
         ->actions([
-            DownloadQrAction::make()
+            DownloadQrCodeAction::make()
                 ->filename(fn ($record) => "ticket-{$record->id}")
                 ->qrFormat('svg')
                 ->qrSize(400)
@@ -27,40 +27,46 @@ public static function table(Table $table): Table
 }
 ```
 
-### Methods on `DownloadQrAction`
+### Methods on `DownloadQrCodeAction`
 
-- **`filename(string|Closure $name)`**: Sets the downloaded file name (without extension).
-- **`qrFormat(string|QrFormat $format)`**: File format (`svg`, `png`, or `webp`).
+- **`filename(string|Closure $name)`**: Sets the downloaded file name (without extension). Defaults to `'qrcode'`.
+- **`qrFormat(Format|string|Closure $format)`**: File format (`svg`, `png`, `webp`, or `eps`). Shorthands `svg()`, `png()`, `webp()`, and `eps()` are also available.
 - **`qrSize(int|Closure $size)`**: Pixel resolution of the exported file.
 - **`qrColor(string|Closure $color)`**: Foreground color.
 - **`qrBackgroundColor(string|Closure $color)`**: Background color.
+- **`payload(string|Stringable|Closure|null $payload)`** & **`formatPayloadUsing(Closure $callback)`**: Inherited from `HasPayload`.
+- **`configureQrUsing(Closure $callback)`**: Direct access to `Linkxtr\QrCode\Generator` with `$record` injection.
 - All fluent styling methods from `HasQrCodeStyling`.
 
-## Bulk download action (`DownloadQrBulkAction`)
+## Bulk download action (`DownloadQrCodeBulkAction`)
 
 Allow operators to select multiple rows in a table and download a single `.zip` file containing individual QR codes:
 
 ```php
 use Filament\Tables\Table;
-use Linkxtr\FilamentQr\Actions\DownloadQrBulkAction;
+use Linkxtr\FilamentQrCode\Actions\DownloadQrCodeBulkAction;
+use Linkxtr\QrCode\Generator;
 
 public static function table(Table $table): Table
 {
     return $table
         ->bulkActions([
-            DownloadQrBulkAction::make()
-                ->archiveFilename('tickets-batch')
+            DownloadQrCodeBulkAction::make()
+                ->filename('tickets-batch')
+                ->recordFilename(fn ($record): string => "ticket-{$record->id}")
                 ->qrFormat('png')
                 ->qrSize(500)
-                ->qrColor('primary'),
+                ->qrColor('primary')
+                ->configureQrUsing(fn (Generator $qr, $record): Generator => $qr->cache(3600)),
         ]);
 }
 ```
 
-### Methods on `DownloadQrBulkAction`
+### Methods on `DownloadQrCodeBulkAction`
 
-- **`archiveFilename(string $name)`**: Sets the generated ZIP file name (defaults to `qr-codes`).
-- Inherits styling methods (`qrSize`, `qrMargin`, `qrFormat`, `qrColor`, `qrGradient`, etc.) from `HasQrCodeStyling`.
-- Inherits payload helpers (`asUrl`, `asWifi`, `asEmail`, `asSms`, `formatPayloadUsing`) from `HasPayloadFormatters`.
+- **`filename(string|Closure $name)`**: Sets the generated ZIP file name (defaults to `'qrcodes.zip'`; `.zip` is appended automatically if omitted).
+- **`recordFilename(string|Closure $callback)`**: Sets the file name of each QR code inside the ZIP (receives `$record`, `$index`, and `$format`).
+- Inherits all styling methods (`qrSize`, `qrMargin`, `qrFormat`, `qrColor`, `qrGradient`, `configureQrUsing`, etc.) from `HasQrCodeStyling`.
+- Inherits `payload()` and `formatPayloadUsing()` from `HasPayload`.
 
-Each file in the ZIP archive is named according to the record key (e.g. `qr-101.png`, `qr-102.png`).
+Without `recordFilename()`, each file in the ZIP archive is named using the record key (for example `101.png`, `102.png`).

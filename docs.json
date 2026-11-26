@@ -15,8 +15,8 @@
     },
     "links": [
       {
-        "href": "https://github.com/Linkxtr/filament-qr",
-        "label": "Filament QR"
+        "href": "https://github.com/Linkxtr/filament-qrcode",
+        "label": "Filament QR Code"
       },
       {
         "href": "https://buymeacoffee.com/khaled.sadek",
@@ -97,6 +97,7 @@
             "pages": [
               "filament/table-column",
               "filament/infolist-entry",
+              "filament/qr-code-field",
               "filament/actions"
             ]
           },

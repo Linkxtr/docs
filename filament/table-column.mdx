@@ -9,7 +9,7 @@ The `QrCodeColumn` class allows you to render QR codes inside any Filament table
 ## Basic usage
 
 ```php
-use Linkxtr\FilamentQr\Tables\Columns\QrCodeColumn;
+use Linkxtr\FilamentQrCode\Tables\Columns\QrCodeColumn;
 
 QrCodeColumn::make('ticket_code')
 ```
@@ -31,12 +31,12 @@ QrCodeColumn::make('code')
 Choose between vector SVG (default) or raster formats (PNG, WebP):
 
 ```php
-use Linkxtr\FilamentQr\Enums\ErrorCorrectionLevel;
-use Linkxtr\FilamentQr\Enums\QrFormat;
+use Linkxtr\QrCode\Enums\ErrorCorrectionLevel;
+use Linkxtr\QrCode\Enums\Format;
 
 QrCodeColumn::make('serial')
-    ->qrFormat(QrFormat::Png) // or 'svg', 'webp'
-    ->qrErrorCorrection(ErrorCorrectionLevel::High); // 'L', 'M', 'Q', 'H'
+    ->qrFormat(Format::PNG) // or 'svg', 'webp'
+    ->qrErrorCorrection(ErrorCorrectionLevel::H); // 'L', 'M', 'Q', 'H'
 ```
 
 ### Error correction levels

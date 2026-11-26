@@ -1,36 +1,57 @@
 ---
-title: "v0.1.0 Release Notes & Packagist Checklist"
-sidebarTitle: "Release Notes (v0.1.0)"
-description: "Release highlights for linkxtr/filament-qr v0.1.0 and submission verification checklist."
+title: "v1.0.0 Release Notes"
+sidebarTitle: "Release Notes (v1.0.0)"
+description: "Initial stable release highlights, requirements, and capabilities for linkxtr/filament-qrcode v1.0.0."
 ---
 
-## Release highlights (v0.1.0)
+## Release highlights (v1.0.0)
 
-Version `v0.1.0` marks the initial open-source release of `linkxtr/filament-qr`.
+`linkxtr/filament-qrcode` **v1.0.0** is the initial stable release of the Filament 5 QR code plugin powered by [`linkxtr/laravel-qrcode`](https://github.com/Linkxtr/laravel-qrcode) `^3.0`.
 
-### Features included
+- **Table Column (`QrCodeColumn`)**: Inline SVG/raster QR codes with hover tooltips, click-to-preview modal, copy-to-clipboard, and single-click download.
+- **Infolist Entry (`QrCodeEntry`)**: High-contrast QR code display with automatic light/dark mode readability and selectable monospace payload readout.
+- **Form Preview Field (`QrCodeField`)**: Live, reactive QR code preview inside Filament form schemas (`dehydrated(false)` by default) with copy and download buttons.
+- **Export Actions (`DownloadQrCodeAction` & `DownloadQrCodeBulkAction`)**: Streaming single-record downloads and multi-record `.zip` batch exports in SVG, PNG, WebP, or EPS.
+- **First-class `laravel-qrcode` DataTypes**: `HasPayload` (`payload()` and `formatPayloadUsing()`) accepts any `Stringable` DataType from `linkxtr/laravel-qrcode` (`WiFi`, `VCard`, `Email`, `SMS`, `PhoneNumber`, `WhatsApp`, `Telegram`, `Geo`, `CalendarEvent`, `BTC`, `Ethereum`, `MeCard`).
+- **Direct generator escape hatch (`configureQrUsing`)**: Full access to the live `Linkxtr\QrCode\Generator` instance at render time on every component and action.
+- **Filament Theme Integration**: Resolves Filament color tokens and shade notation (`primary`, `primary-600`, `success`, `danger`, `warning`, `info`, `gray`, `secondary`) alongside HEX and RGB/RGBA values.
 
-- **Filament Panel Plugin (`FilamentQrPlugin`)**: Clean registration via `$panel->plugin(FilamentQrPlugin::make())`.
-- **Table Column (`QrCodeColumn`)**: Inline preview, responsive sizing, dark mode compatibility, click-to-download, and preview modals.
-- **Infolist Entry (`QrCodeEntry`)**: High-contrast display with light-contrast backing and monospace payload readout.
-- **Table Single Action (`DownloadQrAction`)**: Streaming download of individual QR codes in SVG, PNG, or WebP.
-- **Table Bulk Action (`DownloadQrBulkAction`)**: Multi-record selection export into a compressed `.zip` archive.
-- **Brand Colors & Token Support**: Native mapping for Filament palette tokens (`primary`, `danger`, `warning`, `success`, `info`, `gray`).
-- **Advanced Aesthetics**: Linear gradient stops, per-eye corner color customization, and center logo embedding.
-- **Payload Formatters**: Built-in helpers for Wi-Fi credentials (`asWifi`), URLs (`asUrl`), Emails (`asEmail`), and SMS (`asSms`).
+## Requirements
 
----
+| Dependency | Version |
+|---|---|
+| **PHP** | `^8.4` (`8.4`, `8.5`) |
+| **Laravel** | `12.x`, `13.x` |
+| **Filament** | `^5.0` |
+| **Core Engine** | `linkxtr/laravel-qrcode ^3.0` |
 
-## Packagist submission checklist
+## Direct generator customization (`configureQrUsing`)
 
-Use this checklist prior to tagging the initial release:
+Every component and action supports `configureQrUsing(fn (Generator $qr, $record) => ...)` so you can invoke any advanced `linkxtr/laravel-qrcode` feature — such as `cmyk()`, `gray()`, `cache()`, `withoutCache()`, or custom macros — directly at render time:
 
-- [x] **Canonical package name**: Registered as `linkxtr/filament-qr` in `composer.json`.
-- [x] **Licensing**: Valid open-source MIT license present in repository root.
-- [x] **Semantic version tag**: Tagged as `v0.1.0` following SemVer 2.0.
-- [x] **Package auto-discovery**: `Linkxtr\FilamentQr\FilamentQrServiceProvider` registered in `extra.laravel.providers`.
-- [x] **PHP matrix**: Validated for PHP `8.2`, `8.3`, `8.4`, and `8.5`.
-- [x] **Laravel matrix**: Validated for Laravel `11.x`, `12.x`, and `13.x`.
-- [x] **Filament matrix**: Validated for Filament `3.x`, `4.x`, and `5.x`.
-- [x] **Automated testing**: Pest test suite passing across all components and actions.
-- [x] **Mintlify documentation**: Full documentation published in `Linkxtr/docs`.
+```php
+use Linkxtr\FilamentQrCode\Actions\DownloadQrCodeAction;
+use Linkxtr\FilamentQrCode\Tables\Columns\QrCodeColumn;
+use Linkxtr\QrCode\Generator;
+
+// Grayscale + render caching on a table column
+QrCodeColumn::make('invoice_url')
+    ->configureQrUsing(fn (Generator $qr, $record): Generator => $qr
+        ->gray(20, 95)
+        ->cache(3600));
+
+// Print-ready CMYK export on a download action
+DownloadQrCodeAction::make()
+    ->eps()
+    ->qrSize(800)
+    ->configureQrUsing(fn (Generator $qr): Generator => $qr
+        ->cmyk(0, 85, 100, 0));
+```
+
+## Installation
+
+```bash
+composer require linkxtr/filament-qrcode
+```
+
+Register `FilamentQrCodePlugin::make()` in your panel provider and explore the [Quickstart](/filament/quickstart) to get started in under five minutes.
