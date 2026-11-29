@@ -4,7 +4,7 @@ sidebarTitle: "Migrating from simple-qrcode"
 description: "Step-by-step guide to migrate from simplesoftwareio/simple-qrcode or endroid/qr-code to linkxtr/laravel-qrcode — with side-by-side code comparisons and feature matrix."
 ---
 
-If your application currently relies on `simplesoftwareio/simple-qrcode`, you are likely running into maintenance and compatibility concerns on modern PHP and Laravel versions. The `simple-qrcode` package has remained unmaintained since February 2021 and has not been tested or updated for PHP 8.2+ or modern Laravel releases, relies on mutable builder instances, and lacks modern vector styling features.
+If your application currently relies on `simplesoftwareio/simple-qrcode`, you are likely running into maintenance and compatibility concerns on modern PHP and Laravel versions. The `simple-qrcode` package has remained unmaintained since February 2021 and has not been tested or updated for PHP 8.3+ or modern Laravel releases, relies on mutable builder instances, and lacks modern vector styling features.
 
 `linkxtr/laravel-qrcode` is engineered as a modern, high-performance replacement. It maintains drop-in API compatibility for common generation calls while providing immutable builder safety, a native Blade component, an interactive Artisan CLI, WebP support, custom eye shapes, and 100% decode-verified scannability.
 
@@ -13,7 +13,7 @@ If your application currently relies on `simplesoftwareio/simple-qrcode`, you ar
 | Feature | `linkxtr/laravel-qrcode` | `simplesoftwareio/simple-qrcode` | `endroid/qr-code` |
 | :--- | :--- | :--- | :--- |
 | **Laravel 12+ and 13+ support** | Full support | Untested (unmaintained since Laravel 8) | Needs manual wrapper |
-| **PHP 8.2, 8.3 & 8.4** | Full strict-types support | Untested / unmaintained | Supported |
+| **PHP 8.3+** | Full strict-types support | Untested / unmaintained | Supported |
 | **Active maintenance** | Yes | Abandoned (Feb 2021) | Yes (standalone PHP) |
 | **Fluent syntax** | `QrCode::size(300)->generate()` | `QrCode::size(300)->generate()` | Verbose builder objects |
 | **Immutable builder** | Yes (zero side-effects) | No (mutable instance bugs) | Yes |
