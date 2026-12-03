@@ -23,6 +23,10 @@
         "label": "Laravel for Rust"
       },
       {
+        "href": "https://github.com/Linkxtr/laravel-qrcode-go",
+        "label": "Laravel for Go"
+      },
+      {
         "href": "https://buymeacoffee.com/khaled.sadek",
         "label": "Support Me"
       }
@@ -135,6 +139,28 @@
               "rust/data-types",
               "rust/laravel-integration",
               "rust/release-notes"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Laravel for Go",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "go/introduction",
+              "go/installation",
+              "go/quickstart"
+            ]
+          },
+          {
+            "group": "Guides & Reference",
+            "pages": [
+              "go/styling-and-colors",
+              "go/data-types",
+              "go/laravel-integration",
+              "go/release-notes"
             ]
           }
         ]

@@ -1,0 +1,52 @@
+---
+title: "v0.1.0 Release Notes"
+sidebarTitle: "Release Notes (v0.1.0)"
+description: "Initial release notes, requirements, and shipped features for github.com/Linkxtr/laravel-qrcode-go v0.1.0."
+---
+
+## Release highlights (v0.1.0)
+
+[`laravel-qrcode-go v0.1.0`](https://github.com/Linkxtr/laravel-qrcode-go/releases/tag/v0.1.0) is the initial release of the 100% pure-Go QR code generator for **Go** and **Laravel for Go** (`go.laravel.com@v0.1.1`), engineered with full feature parity to [`linkxtr/laravel-qrcode`](https://github.com/Linkxtr/laravel-qrcode).
+
+- **GitHub Release**: [github.com/Linkxtr/laravel-qrcode-go/releases/tag/v0.1.0](https://github.com/Linkxtr/laravel-qrcode-go/releases/tag/v0.1.0)
+- **Go Package Docs**: [pkg.go.dev/github.com/Linkxtr/laravel-qrcode-go](https://pkg.go.dev/github.com/Linkxtr/laravel-qrcode-go)
+
+### Core engine & formats
+
+- **100% Pure Go (`CGO_ENABLED=0`)**: Zero CGo and zero Imagick, GD, or `libwebp` native dependencies — even WebP encoding and decoding run in pure Go (`nativewebp`).
+- **Immutable fluent `*qrcode.Generator`**: Every setter clones `Config` (`qrcode.New()`, `qrcode.WithSize()`, `qrcode.WithFormat()`, `qrcode.FromConfig()`, `qrcode.Quick()`), making shared generators safe across goroutines.
+- **6 output formats**: `FormatSVG`, `FormatPNG`, `FormatEPS`, `FormatWEBP`, `FormatJPEG`, and `FormatBMP`, returning `*qrcode.Result` with `Bytes()`, `String()`, `Format()`, `MimeType()`, `IsSVG()`, `ToHTML()`, `ToTemplateHTML()`, `ToDataURI()`, `ETag()`, `SaveToFile()`, and `ServeHTTP()`.
+
+### Styling, colors & logo overlay
+
+- **Module & finder eye styles**: `StyleSquare`, `StyleDot`, `StyleRound` with `(0.0, 1.0]` scale factor, `EyeSquare`, `EyeCircle`, `EyeRounded`, separate `InternalEye()`, and per-eye `EyeColor(0..2)`.
+- **5 foreground gradients**: `GradientVertical`, `GradientHorizontal`, `GradientDiagonal`, `GradientInverseDiagonal`, and `GradientRadial`.
+- **RGB, CMYK & Grayscale**: `RGB` (`NewRGB`, `NewRGBA`, `ParseHex` 3/6/8-char, `ParseRGB` hex or CSV), `CMYK`, and `Gray` color models, including native `setcmykcolor` and `setgray` PostScript operators in EPS output.
+- **Logo merging**: `Merge()` and `MergeBytes()` for centering PNG, JPEG, GIF, BMP, or WebP logos within `0.01..0.50` coverage bounds.
+
+### Structured DataTypes & extensibility
+
+- **12 built-in DataTypes**: `WiFi`, `VCard`, `MeCard`, `Email`, `SMS`, `PhoneNumber`, `WhatsApp`, `Telegram`, `Geo`, `BTC`, `Ethereum`, and `CalendarEvent` — usable directly via constructors, via convenience methods on `*Generator`, or via `GenerateData()`.
+- **Custom payloads**: `qrcode.DataType` interface and `qrcode.DataTypeFunc` adapter for inline custom payloads.
+
+### Caching, HTTP & Laravel for Go (`laravelqr`)
+
+- **In-memory & Laravel Cache**: Thread-safe `qrcode.Cache` (`Cache(ttl)` / `WithoutCache()`) plus `laravelqr.GenerateCached` / `laravelqr.GenerateDataCached` backed by `go.laravel.com/cache` (`CacheStore(name)`), keyed by deterministic SHA-256 hashes.
+- **Laravel package & env config**: `laravelqr.Package()`, `laravelqr.From(ctx)`, `laravelqr.LoadConfigFromEnv()`, and `laravelqr.NewFromEnv()` supporting all 7 `QRCODE_*` `.env` variables.
+- **HTTP, Templates & CLI**: `Result.ServeHTTP` & `laravelqr.Response` / `laravelqr.Handler` (with `ETag` and `304 Not Modified`), `laravelqr.TemplateFuncs` (`{{ qrcode ... }}`), and the `qrcode:generate` command (`laravelqr.GenerateCommand`).
+
+## Requirements
+
+| Dependency | Version |
+|---|---|
+| **Go** | `1.27+` (`go 1.27.4`) |
+| **go.laravel.com** | `v0.1.1` (for `laravelqr` subpackage) |
+| **Native C / CGo** | None required |
+
+## Installation
+
+```bash
+go get github.com/Linkxtr/laravel-qrcode-go@v0.1.0
+```
+
+See [Installation](/go/installation) and [Quickstart](/go/quickstart) to get started.

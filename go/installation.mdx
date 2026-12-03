@@ -1,0 +1,121 @@
+---
+title: "Install laravel-qrcode-go"
+sidebarTitle: "Installation"
+description: "Install github.com/Linkxtr/laravel-qrcode-go in a Go or Laravel for Go (go.laravel.com) project, register laravelqr.Package, and configure QRCODE_* environment variables."
+---
+
+Install **`github.com/Linkxtr/laravel-qrcode-go`** with `go get` and optionally wire the `laravelqr` subpackage into your **Laravel for Go** (`go.laravel.com`) application.
+
+## Requirements
+
+| Requirement | Minimum Version | Notes |
+|---|---|---|
+| **Go** | `1.27+` | Module targets `go 1.27.4` |
+| **go.laravel.com** | `v0.1.1` | Required only when importing the `laravelqr` subpackage |
+| **CGo / Native C libraries** | None | 100% pure Go (`CGO_ENABLED=0`), including pure-Go WebP |
+
+## Install the module
+
+```bash
+go get github.com/Linkxtr/laravel-qrcode-go@v0.1.0
+```
+
+## Choose your import path
+
+`laravel-qrcode-go` splits core QR rendering from framework integration across two packages in the same module:
+
+<Tabs>
+  <Tab title="Standalone Go (qrcode)">
+    Import the root package directly in any Go binary or library without invoking `go.laravel.com` runtime wiring:
+
+    ```go
+    import qrcode "github.com/Linkxtr/laravel-qrcode-go"
+    ```
+
+    Includes `*qrcode.Generator`, all 6 output formats (`FormatSVG`..`FormatBMP`), all 12 built-in `DataType` builders, `RGB`/`CMYK`/`Gray` color spaces, `Merge`/`MergeBytes`, in-memory TTL `Cache`, and `Result.ServeHTTP`.
+  </Tab>
+  <Tab title="Laravel for Go (laravelqr)">
+    Import both the root `qrcode` package and the `laravelqr` subpackage:
+
+    ```go
+    import (
+        qrcode "github.com/Linkxtr/laravel-qrcode-go"
+        "github.com/Linkxtr/laravel-qrcode-go/laravelqr"
+    )
+    ```
+
+    Adds `laravelqr.Package`, `laravelqr.From`, `LoadConfigFromEnv` / `NewFromEnv`, `GenerateCached` / `GenerateDataCached`, `TemplateFuncs`, `Response` / `Handler`, and `GenerateCommand` (`qrcode:generate`).
+  </Tab>
+</Tabs>
+
+## Register `laravelqr.Package`
+
+In your Laravel for Go application entry point, add `laravelqr.Package()` to `laravel.Options.Packages`:
+
+```go main.go
+package main
+
+import (
+	laravel "go.laravel.com"
+	"go.laravel.com/config"
+	"go.laravel.com/routing"
+	"go.laravel.com/web"
+
+	qrcode "github.com/Linkxtr/laravel-qrcode-go"
+	"github.com/Linkxtr/laravel-qrcode-go/laravelqr"
+)
+
+func main() {
+	laravel.Run(laravel.Options{
+		Packages: []laravel.Package{laravelqr.Package()},
+		Routes: laravel.Routes{
+			Web: func(route *routing.Router, _ *config.Config) {
+				route.Get("/qr", func(r *web.Request) *web.Response {
+					gen := laravelqr.From(r)
+					res, err := gen.Size(280).Generate("https://linkx.tr")
+					if err != nil {
+						return web.Fail(err)
+					}
+					return laravelqr.Response(res)
+				})
+			},
+		},
+	})
+}
+```
+
+When registered, `laravelqr.Package()` automatically:
+1. Loads `QRCODE_*` environment variables via `laravelqr.NewFromEnv(app.Env())` — or uses the custom `*qrcode.Generator` if you pass `laravelqr.Package(customGen)`.
+2. Registers the `*qrcode.Generator` service on the container (resolvable with `laravelqr.From(ctx)`).
+3. Registers the `qrcode:generate` Artisan-style console command via `laravelqr.RegisterCommands`.
+4. Registers the `qrcode` template function globally via `app.ViewFuncs` using `laravelqr.TemplateFuncs(gen)`.
+
+## Environment variables (`QRCODE_*`)
+
+`laravelqr.LoadConfigFromEnv` reads the following 7 optional environment variables from `.env` (or `config.ReadEnv(config.Root())`):
+
+| Variable | Default | Allowed Values / Notes |
+|---|---|---|
+| `QRCODE_FORMAT` | `svg` | `svg`, `png`, `eps`, `webp`, `jpeg` (`jpg`), `bmp` |
+| `QRCODE_SIZE` | `200` | Output width and height in pixels (integer `> 0`) |
+| `QRCODE_MARGIN` | `1` | Quiet-zone margin in modules (integer `>= 0`) |
+| `QRCODE_ERROR_CORRECTION` | `L` | `L`, `M`, `Q`, `H` (or `low`, `medium`, `quartile`, `high`) |
+| `QRCODE_CACHE_ENABLED` | `false` | `true` or `false` — enables caching for `Generate` and `GenerateCached` |
+| `QRCODE_CACHE_TTL` | `3600` | Non-negative integer seconds (e.g. `3600`) or Go duration string (e.g. `10m`, `1h`). When unset, `laravelqr.GenerateCached` defaults to `1h` and in-memory `qrcode.Cache` defaults to `24h` |
+| `QRCODE_CACHE_STORE` | `""` | Named `go.laravel.com/cache` store (defaults to the default cache store when blank) |
+
+```dotenv .env
+QRCODE_FORMAT=svg
+QRCODE_SIZE=300
+QRCODE_MARGIN=2
+QRCODE_ERROR_CORRECTION=H
+QRCODE_CACHE_ENABLED=true
+QRCODE_CACHE_TTL=3600
+QRCODE_CACHE_STORE=redis
+```
+
+<Note>
+  Invalid values (such as `QRCODE_SIZE=0`, negative `QRCODE_MARGIN`, or an unknown `QRCODE_FORMAT`) are aggregated in `env.Err()` and returned as an error by `LoadConfigFromEnv`, `NewFromEnv`, and `laravelqr.Package().Register(...)`.
+</Note>
+
+Proceed to the [Quickstart](/go/quickstart) to generate QR codes in pure Go, HTTP handlers, Go templates, files, and the CLI.
