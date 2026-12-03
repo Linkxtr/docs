@@ -19,6 +19,10 @@
         "label": "Filament QR Code"
       },
       {
+        "href": "https://github.com/Linkxtr/linkxtr-qrcode",
+        "label": "Laravel for Rust"
+      },
+      {
         "href": "https://buymeacoffee.com/khaled.sadek",
         "label": "Support Me"
       }
@@ -109,6 +113,28 @@
               "filament/configuration",
               "filament/api-reference",
               "filament/release-notes"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Laravel for Rust",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "rust/introduction",
+              "rust/installation",
+              "rust/quickstart"
+            ]
+          },
+          {
+            "group": "Guides & Reference",
+            "pages": [
+              "rust/styling-and-colors",
+              "rust/data-types",
+              "rust/laravel-integration",
+              "rust/release-notes"
             ]
           }
         ]

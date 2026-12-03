@@ -1,0 +1,223 @@
+---
+title: "Laravel for Rust Integration"
+sidebarTitle: "Laravel Integration"
+description: "Deep dive into QrCodeServiceProvider, Inject<QrCode>, IntoResponse, laravel::cache, MiniJinja qrcode() helper, Html conversion, qrcode:generate CLI, and standalone mode."
+---
+
+With the default `laravel` feature enabled, **`linkxtr-qrcode`** integrates directly with `laravel-rust` (`0.1+`) across dependency injection, HTTP responses, caching, MiniJinja templates, and the Artisan CLI.
+
+## `QrCodeServiceProvider` & `Inject<QrCode>`
+
+`QrCodeServiceProvider` implements `laravel::foundation::ServiceProvider`:
+
+1. **`config(&self, config, env)`**: Reads `QRCODE_FORMAT`, `QRCODE_SIZE`, `QRCODE_MARGIN`, `QRCODE_ERROR_CORRECTION`, `QRCODE_CACHE_ENABLED`, `QRCODE_CACHE_TTL`, and `QRCODE_CACHE_STORE` from `Env` and stores `QrCodeConfig` in Laravel's configuration registry.
+2. **`register(&self, app)`**:
+   - Registers a `QrCode` singleton via `app.singleton(...)` seeded from `QrCodeConfig`.
+   - Registers `GenerateQrCodeCommand` (`qrcode:generate`) on `app.commands()`.
+   - Registers the `qrcode(...)` function on `app.views()` (MiniJinja `ViewConfig`).
+
+In handlers and services, inject `Inject<QrCode>`:
+
+```rust
+use laravel::container::Inject;
+use linkxtr_qrcode::prelude::*;
+
+async fn invoice_qr(qr: Inject<QrCode>) -> laravel::Result<QrCodeResult> {
+    // Clones the singleton config for this request only — never mutates shared state
+    let result = qr
+        .size(280)
+        .format(Format::Png)
+        .generate("https://linkx.tr/invoices/1001")
+        .map_err(anyhow::Error::from)?;
+
+    Ok(result)
+}
+```
+
+## HTTP `IntoResponse` (`ETag` & `Cache-Control`)
+
+`QrCodeResult` implements `laravel::http::IntoResponse`. Returning `QrCodeResult` from any route handler sends an HTTP **`200 OK`** response with:
+
+| Header | Value |
+|---|---|
+| `Content-Type` | Matches `result.mime_type()` (`image/svg+xml`, `image/png`, `application/postscript`, `image/webp`, `image/jpeg`, `image/bmp`) |
+| `ETag` | Strong quoted SHA-256 hex digest of the output bytes (`result.etag()`) |
+| `Cache-Control` | `private, max-age=86400` |
+
+## Caching: in-memory vs `laravel::cache`
+
+`linkxtr-qrcode` provides two caching layers, both keyed by `QrCodeCache::cache_key(config, payload)` (a deterministic SHA-256 hash covering the payload and every styling/merge/color field):
+
+### 1. Synchronous in-memory TTL cache (`QrCodeCache`)
+
+`.generate(...)` and `.generate_data(...)` consult the process-wide `QrCodeCache::global()` when `cache_enabled` is `true`:
+
+```rust
+use std::time::Duration;
+use linkxtr_qrcode::prelude::*;
+
+// Enable in-memory cache with a 1-hour TTL (default when cache_ttl is None: 86,400s)
+let cached = QrCode::with_size(300)
+    .cache(Duration::from_secs(3600))
+    .generate("https://linkx.tr")?;
+
+// Explicitly bypass caching even if QRCODE_CACHE_ENABLED=true in .env
+let fresh = QrCode::with_size(300)
+    .without_cache()
+    .generate("https://linkx.tr")?;
+```
+
+### 2. Async `laravel::cache` (`generate_cached` / `generate_data_cached`)
+
+For distributed or application-configured cache stores (such as `redis` or `memory`), use the async methods `.generate_cached(...)` and `.generate_data_cached(...)` along with optional `.cache_store(name)`:
+
+```rust
+use std::time::Duration;
+use laravel::container::Inject;
+use linkxtr_qrcode::prelude::*;
+
+async fn cached_qr(qr: Inject<QrCode>) -> Result<QrCodeResult, QrCodeError> {
+    qr.size(300)
+        .cache(Duration::from_secs(3600))
+        .cache_store("redis") // Optional; falls back to QRCODE_CACHE_STORE or default store
+        .generate_cached("https://linkx.tr")
+        .await
+}
+
+async fn cached_wifi_qr(qr: Inject<QrCode>) -> Result<QrCodeResult, QrCodeError> {
+    let wifi = WiFi::new("OfficeNet")?.encryption("WPA2")?.password("s3cr3t")?;
+    qr.size(300)
+        .cache(Duration::from_secs(3600))
+        .generate_data_cached(&wifi)
+        .await
+}
+```
+
+Behavior notes from `src/laravel.rs`:
+- When `cache_enabled` is `false` (for example via `.without_cache()`), `generate_cached()` and `generate_data_cached()` skip `laravel::cache` completely and render directly.
+- If `cache_enabled` is `true` and `cache_ttl` is `None`, `generate_cached()` uses a default TTL of `3600` seconds (1 hour).
+- If the named `cache_store` does not exist or cache I/O fails, `QrCodeError::CacheFailed` is returned.
+
+## MiniJinja `{{ qrcode(...) }}` helper & `laravel::view::Html`
+
+### Template function arguments
+
+`QrCodeServiceProvider` registers `qrcode(payload, **kwargs)` on MiniJinja. It returns a `Value::from_safe_string(...)` wrapping `QrCodeResult::to_view_html()`, so it renders directly without `|safe`.
+
+All supported keyword arguments:
+
+| Argument | Type | Notes |
+|---|---|---|
+| `size` | `u32` | Pixel width & height (`> 0`) |
+| `margin` | `u32` | Quiet-zone margin in modules |
+| `format` | `string` | `"svg"`, `"png"`, `"eps"`, `"webp"`, `"jpeg"` (`"jpg"`), `"bmp"` |
+| `error_correction` | `string` | `"L"`, `"M"`, `"Q"`, `"H"` (or full names `"low"`..`"high"`) |
+| `style` | `string` | `"square"`, `"dot"`, `"round"` |
+| `style_size` | `f32` | Scale factor in `(0.0, 1.0]` for `dot` and `round` (can also be passed without `style` to scale the default style) |
+| `eye` | `string` | `"square"`, `"circle"`, `"rounded"` (`"pointy"` also accepted) |
+| `internal_eye` | `string` | `"square"`, `"circle"`, `"rounded"` (`"pointy"` also accepted) |
+| `color` | `string` | Foreground color as hex (`"#RRGGBB"`, `"#RGB"`) or CSV (`"r,g,b[,a]"`) |
+| `bg` / `background_color` | `string` | Background color as hex or CSV (`bg` takes precedence if both are passed) |
+| `gradient_start` | `string` | Gradient start color (hex or CSV); must be paired with `gradient_end` |
+| `gradient_end` | `string` | Gradient end color (hex or CSV); must be paired with `gradient_start` |
+| `gradient_type` | `string` | `"vertical"` (default), `"horizontal"`, `"diagonal"`, `"inverse_diagonal"`, `"radial"`; requires both `gradient_start` and `gradient_end` |
+
+<Warning>
+  Unknown keyword arguments or unpaired gradient options (such as `gradient_start` without `gradient_end`, or `gradient_type` without both) raise a MiniJinja `InvalidOperation` template error via `options.assert_all_used()`.
+</Warning>
+
+```html resources/views/qr_page.html
+<div id="default">{{ qrcode("https://linkx.tr") }}</div>
+<div id="png">{{ qrcode("https://linkx.tr", size=240, format="png", color="#0F5C54") }}</div>
+<div id="styled">
+  {{ qrcode("https://linkx.tr",
+    margin=2,
+    error_correction="H",
+    style="dot",
+    style_size=0.8,
+    eye="circle",
+    internal_eye="rounded",
+    bg="#ffffff",
+    gradient_start="#0F5C54",
+    gradient_end="#38bdf8",
+    gradient_type="diagonal"
+  ) }}
+</div>
+```
+
+### Converting `QrCodeResult` to `laravel::view::Html`
+
+Both `.to_view_html()` and `From<QrCodeResult> for Html` produce safe `laravel::view::Html`:
+
+```rust
+use laravel::view::{Html, view};
+use linkxtr_qrcode::prelude::*;
+
+let result = QrCode::quick("https://linkx.tr")?;
+let html: Html = result.to_view_html();
+let via_from: Html = result.into();
+```
+
+## `qrcode:generate` Artisan CLI (`GenerateQrCodeCommand`)
+
+`GenerateQrCodeCommand` exposes all core styling, gradient, and logo-merging options on the command line:
+
+| Flag / Argument | Short | Value | Description |
+|---|---|---|---|
+| `payload` | — | `String` | Positional text or URI payload to encode |
+| `--output` | `-o` | `PATH` | Save output to file instead of printing to stdout |
+| `--format` | `-f` | `FORMAT` | `svg`, `png`, `eps`, `webp`, `jpeg`, `bmp` |
+| `--size` | `-s` | `u32` | Output pixel size |
+| `--margin` | `-m` | `u32` | Quiet-zone margin in modules |
+| `--error-correction` | `-e` | `LEVEL` | `L`, `M`, `Q`, `H` |
+| `--style` | — | `STYLE` | `square`, `dot`, `round` |
+| `--eye` | — | `EYE` | `square`, `circle`, `rounded` |
+| `--color` | `-c` | `COLOR` | Foreground color (`#RRGGBB` or `r,g,b[,a]`) |
+| `--bg` | `-b` | `COLOR` | Background color (`#RRGGBB` or `r,g,b[,a]`) |
+| `--gradient-start` | — | `COLOR` | Gradient start color (must be paired with `--gradient-end`) |
+| `--gradient-end` | — | `COLOR` | Gradient end color (must be paired with `--gradient-start`) |
+| `--gradient-type` | — | `TYPE` | `vertical` (default), `horizontal`, `diagonal`, `inverse_diagonal`, `radial` |
+| `--merge` | — | `PATH` | Path to a raster logo image to merge into the center |
+| `--merge-percentage` | — | `FLOAT` | Logo coverage fraction in `0.01..=0.50` (default `0.2`, requires `--merge`) |
+
+```bash
+cargo run -- qrcode:generate "https://linkx.tr" \
+  --output public/qr.png \
+  --format png \
+  --size 400 \
+  --margin 2 \
+  --error-correction H \
+  --style dot \
+  --eye circle \
+  --color "#1e40af" \
+  --bg "#ffffff" \
+  --gradient-start "#0f5c54" \
+  --gradient-end "#38bdf8" \
+  --gradient-type diagonal \
+  --merge assets/logo.png \
+  --merge-percentage 0.25
+```
+
+## Standalone pure-Rust usage (`--no-default-features`)
+
+When compiled without the `laravel` feature (`cargo add linkxtr-qrcode --no-default-features`), `linkxtr-qrcode` drops the `laravel-rust` dependency and `pub mod laravel`, keeping the full core API intact:
+
+- `QrCode` builder, all 6 renderers (`Svg`, `Png`, `Eps`, `Webp`, `Jpeg`, `Bmp`), `QrCodeResult`, and `QrCodeError`
+- `Rgb`, `Cmyk`, `Gray`, `ColorValue`, `Style`, `EyeStyle`, `GradientType`, `ColorModel`, `ErrorCorrectionLevel`
+- All 12 built-in `DataType`s and `qrcode_datatype!`
+- Thread-safe in-memory `QrCodeCache` (`cache(Duration)`, `without_cache()`)
+
+```rust
+use std::time::Duration;
+use linkxtr_qrcode::prelude::*;
+
+fn main() -> Result<(), QrCodeError> {
+    let png = QrCode::with_size(256)
+        .format(Format::Png)
+        .cache(Duration::from_secs(600))
+        .generate("https://linkx.tr")?;
+
+    png.save_to_file("qr.png")?;
+    Ok(())
+}
+```

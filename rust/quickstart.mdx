@@ -1,0 +1,134 @@
+---
+title: "Laravel for Rust Quickstart"
+sidebarTitle: "Quickstart"
+description: "Generate QR codes in Laravel for Rust route handlers, MiniJinja templates, files on disk, and the qrcode:generate Artisan command."
+---
+
+Once `QrCodeServiceProvider` is registered, you can generate QR codes from HTTP handlers, templates, files, or the CLI.
+
+## 1. Return a QR code from a route handler
+
+Inject `Inject<QrCode>` into any async route handler and return `QrCodeResult`. Because `QrCodeResult` implements `laravel::http::IntoResponse`, Laravel for Rust automatically sets the `Content-Type`, `ETag`, and `Cache-Control` headers:
+
+```rust src/main.rs
+use std::process::ExitCode;
+
+use laravel::Application;
+use laravel::container::Inject;
+use laravel::routing::Router;
+use linkxtr_qrcode::prelude::*;
+
+async fn qr_handler(qr: Inject<QrCode>) -> laravel::Result<QrCodeResult> {
+    let result = qr
+        .size(300)
+        .color(Rgb::from_hex("#1e40af").map_err(anyhow::Error::from)?)
+        .error_correction(ErrorCorrectionLevel::High)
+        .generate("https://linkx.tr")
+        .map_err(anyhow::Error::from)?;
+
+    Ok(result)
+}
+
+fn web(route: &mut Router) {
+    route.get("/qr", qr_handler);
+}
+
+fn main() -> ExitCode {
+    Application::configure()
+        .with_providers(|providers| {
+            providers.add(QrCodeServiceProvider);
+        })
+        .with_routing(|routing, _| {
+            routing.web(web);
+        })
+        .run()
+}
+```
+
+<Tip>
+  `QrCode` is **immutable** — calling `.size(300)` or `.color(...)` clones the builder for that request without mutating the container's shared singleton.
+</Tip>
+
+## 2. Render in MiniJinja views
+
+### Using the `{{ qrcode(...) }}` helper
+
+`QrCodeServiceProvider` registers the `qrcode(...)` template function globally. It returns a safe HTML string (inline `<svg>` for SVG, or `<img src="data:...;base64,..." />` for raster/EPS formats), so no `|safe` filter is required:
+
+```html resources/views/ticket.html
+<!-- Uses QrCodeConfig defaults from .env -->
+<div class="qr-box">
+  {{ qrcode("https://linkx.tr") }}
+</div>
+
+<!-- Customized PNG with brand colors -->
+<div class="qr-badge">
+  {{ qrcode("https://linkx.tr", size=240, format="png", color="#0F5C54") }}
+</div>
+
+<!-- Styled SVG with gradient -->
+<div class="qr-styled">
+  {{ qrcode("https://linkx.tr", style="dot", eye="circle", gradient_start="#0F5C54", gradient_end="#38bdf8", gradient_type="diagonal") }}
+</div>
+```
+
+### Converting `QrCodeResult` to `laravel::view::Html`
+
+When building view data in Rust, convert any `QrCodeResult` into `laravel::view::Html` with `.to_view_html()` or `Html::from(result)`:
+
+```rust
+use laravel::view::Html;
+use linkxtr_qrcode::prelude::*;
+
+let result = QrCode::with_size(240).generate("https://linkx.tr")?;
+let html: Html = result.to_view_html();
+// Or using From<QrCodeResult> for Html:
+let html_from: Html = result.into();
+```
+
+## 3. Save a QR code to disk
+
+Write any generated `QrCodeResult` directly to a file with `save_to_file()`, or combine generation and writing in a single call with `generate_to_file()`:
+
+```rust
+use linkxtr_qrcode::prelude::*;
+
+// Generate and save in one call
+QrCode::with_size(400)
+    .format(Format::Png)
+    .generate_to_file("https://linkx.tr", "public/qr.png")?;
+
+// Or generate first, inspect/serve, then save
+let result = QrCode::with_size(300).generate("https://linkx.tr")?;
+result.save_to_file("public/qr.svg")?;
+```
+
+<Warning>
+  The parent directory (such as `public/`) must already exist and be writable; otherwise `save_to_file()` returns `QrCodeError::CannotWriteFile`.
+</Warning>
+
+## 4. Generate from the Artisan CLI
+
+Run the built-in `qrcode:generate` command to output SVG/EPS directly to stdout or write any supported format to a file:
+
+```bash
+# Print SVG directly to stdout
+cargo run -- qrcode:generate "https://linkx.tr" --size 240 --color "#1e40af"
+
+# Save a styled PNG with a gradient and centered logo
+cargo run -- qrcode:generate "https://linkx.tr" \
+  --output public/qr.png \
+  --format png \
+  --size 400 \
+  --margin 2 \
+  --error-correction H \
+  --style dot \
+  --eye circle \
+  --gradient-start "#0f5c54" \
+  --gradient-end "#38bdf8" \
+  --gradient-type diagonal \
+  --merge assets/logo.png \
+  --merge-percentage 0.2
+```
+
+Next, explore [Styling & Colors](/rust/styling-and-colors) for all formats, styles, gradients, color models, and logo merging options.

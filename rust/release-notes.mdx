@@ -1,0 +1,55 @@
+---
+title: "v0.1.0 Release Notes"
+sidebarTitle: "Release Notes (v0.1.0)"
+description: "Initial release notes, requirements, and shipped features for linkxtr-qrcode v0.1.0 on Laravel for Rust."
+---
+
+## Release highlights (v0.1.0)
+
+[`linkxtr-qrcode v0.1.0`](https://github.com/Linkxtr/linkxtr-qrcode/releases/tag/v0.1.0) is the initial release of the pure-Rust QR code generator for **Laravel for Rust** (`laravel-rust 0.1+`), built with full feature parity to [`linkxtr/laravel-qrcode`](https://github.com/Linkxtr/laravel-qrcode).
+
+### Core engine & formats
+
+- **Pure Rust & zero unsafe code**: Compiled with `#![forbid(unsafe_code)]`, Rust `1.99+` (Edition `2024`), and zero C, Imagick, or GD dependencies.
+- **Immutable fluent `QrCode` builder**: Every setter clones the configuration (`QrCode::new()`, `QrCode::with_size()`, `QrCode::with_format()`, `QrCode::quick()`, `QrCode::from_config()`).
+- **6 output formats**: `Format::Svg`, `Format::Png`, `Format::Eps`, `Format::Webp`, `Format::Jpeg`, and `Format::Bmp`, returning `QrCodeResult` with `as_bytes()`, `as_str()`, `to_html()`, `to_data_uri()`, `etag()`, `mime_type()`, and `save_to_file()`.
+
+### Styling, colors & logo overlay
+
+- **Module & corner eye styles**: `Style::{Square, Dot, Round}` with `(0.0, 1.0]` scale factor, `EyeStyle::{Square, Circle, Rounded}`, composite `internal_eye()`, and per-eye `eye_color(0..=2)`.
+- **5 foreground gradients**: `GradientType::{Vertical, Horizontal, Diagonal, InverseDiagonal, Radial}`.
+- **RGB, CMYK & Grayscale**: `Rgb` (3/6-char hex, CSV, alpha), `Cmyk`, and `Gray` color models, including native PostScript `setcmykcolor` and `setgray` operators in EPS output.
+- **Logo merging**: `merge()` and `merge_bytes()` for centering PNG, JPEG, WebP, BMP, or GIF logos within `0.01..=0.50` coverage bounds.
+
+### Structured DataTypes & macros
+
+- **12 built-in `DataType` payloads**: `WiFi`, `VCard`, `MeCard`, `Email`, `Sms`, `PhoneNumber`, `WhatsApp`, `Telegram`, `Geo`, `Btc`, `Ethereum`, and `CalendarEvent` — accessible directly via structs or `QrCode` fluent methods.
+- **Custom extensibility**: `DataType` trait and the `qrcode_datatype!` declarative macro (both attaching to existing structs and defining struct + extension trait inline).
+
+### Caching & Laravel for Rust integration
+
+- **In-memory & Laravel Cache**: Thread-safe `QrCodeCache` (`cache(Duration)` / `without_cache()`) plus async `laravel::cache` integration (`generate_cached()`, `generate_data_cached()`, `.cache_store(...)`) keyed by deterministic SHA-256 hashes.
+- **Service provider & DI**: `QrCodeServiceProvider` reads `QRCODE_*` environment variables and registers `QrCode` for `Inject<QrCode>`.
+- **HTTP `IntoResponse`**: Returning `QrCodeResult` from handlers automatically emits `200 OK` with `Content-Type`, quoted SHA-256 `ETag`, and `Cache-Control: private, max-age=86400`.
+- **Views & CLI**: Registers the MiniJinja `{{ qrcode(...) }}` helper, `QrCodeResult` → `laravel::view::Html` conversions, and the `qrcode:generate` Artisan command.
+- **Standalone mode**: `--no-default-features` disables `laravel-rust` while preserving the full core library.
+
+## Requirements
+
+| Dependency | Version |
+|---|---|
+| **Rust** | `1.99+` (Edition `2024`) |
+| **laravel-rust** | `0.1+` (optional; enabled by default `laravel` feature) |
+| **Native extensions** | None required |
+
+## Installation
+
+```bash
+# With Laravel for Rust (default)
+cargo add linkxtr-qrcode
+
+# Standalone Rust (without laravel-rust)
+cargo add linkxtr-qrcode --no-default-features
+```
+
+See [Installation](/rust/installation) and [Quickstart](/rust/quickstart) to get started.

@@ -1,0 +1,218 @@
+---
+title: "Styling, Formats, Colors & Logo Merging"
+sidebarTitle: "Styling & Colors"
+description: "Configure output formats, module and eye shapes, gradients, RGB/CMYK/Grayscale colors, and centered logo overlays in linkxtr-qrcode."
+---
+
+`QrCode` provides an immutable fluent API for customizing output formats, dimensions, module geometry, finder eyes, gradients, color models, and centered raster logos.
+
+## Output formats
+
+`linkxtr-qrcode` supports 6 output formats via the `Format` enum (`Default` is `Format::Svg`):
+
+| Enum Variant | String / `.env` Value | MIME Type (`mime_type()`) | Output Type |
+|---|---|---|---|
+| `Format::Svg` | `"svg"` | `image/svg+xml` | UTF-8 XML vector (`as_str()` returns `Some`) |
+| `Format::Png` | `"png"` | `image/png` | Binary raster (`as_bytes()`) |
+| `Format::Eps` | `"eps"` | `application/postscript` | UTF-8 PostScript EPSF-3.0 (`as_str()` returns `Some`) |
+| `Format::Webp` | `"webp"` | `image/webp` | Binary raster (`as_bytes()`) |
+| `Format::Jpeg` | `"jpeg"` / `"jpg"` | `image/jpeg` | Binary raster (alpha flattened over white) |
+| `Format::Bmp` | `"bmp"` | `image/bmp` | Binary raster (alpha flattened over white) |
+
+```rust
+use linkxtr_qrcode::prelude::*;
+
+let png = QrCode::with_format(Format::Png)
+    .size(300)
+    .generate("https://linkx.tr")?;
+
+assert_eq!(png.format(), Format::Png);
+assert_eq!(png.mime_type(), "image/png");
+assert!(!png.is_svg());
+
+// Useful output helpers on QrCodeResult
+let bytes: &[u8] = png.as_bytes();
+let data_uri: String = png.to_data_uri(); // "data:image/png;base64,..."
+let html_tag: String = png.to_html();     // "<img src=\"data:image/png;base64,...\" alt=\"QR Code\" />"
+```
+
+## Size, margin & error correction
+
+```rust
+use linkxtr_qrcode::prelude::*;
+
+let qr = QrCode::new()
+    .size(320)                               // Pixels (must be > 0, default: 200)
+    .margin(2)                               // Quiet-zone border in modules (default: 1)
+    .error_correction(ErrorCorrectionLevel::High); // Low (~7%), Medium (~15%), Quartile (~25%), High (~30%)
+```
+
+- Passing `0` to `.size(0)` records `QrCodeError::InvalidSize(0)`, returned when `.generate(...)` or `.generate_cached(...)` is called.
+- `ErrorCorrectionLevel` variants are `Low` (`L`, default), `Medium` (`M`), `Quartile` (`Q`), and `High` (`H`).
+
+## Module styles & finder eyes
+
+### Data module styles (`Style`)
+
+Customize data module shapes with `.style(style, style_size)`:
+
+| Variant | Description |
+|---|---|
+| `Style::Square` | Classic crisp square modules (default) |
+| `Style::Dot` | Circular dot modules scaled by `style_size` |
+| `Style::Round` | Rounded-corner square modules scaled by `style_size` |
+
+The optional `style_size: Option<f32>` controls the scale factor for `Dot` and `Round` modules (default `0.5`). Valid values are finite numbers in `(0.0, 1.0]`; values outside that range record `QrCodeError::InvalidStyleSize`.
+
+```rust
+let qr = QrCode::with_size(300)
+    .style(Style::Dot, Some(0.8));
+```
+
+### Corner eye styles (`EyeStyle`) & `internal_eye()`
+
+Customize the three 7x7 corner finder patterns with `.eye(...)` and optionally set a distinct shape for the inner 3x3 eye with `.internal_eye(...)`:
+
+| Variant | Description |
+|---|---|
+| `EyeStyle::Square` | Standard square finder pattern (default) |
+| `EyeStyle::Circle` | Circular ring and inner circle |
+| `EyeStyle::Rounded` | Rounded-corner outer ring and inner square (`FromStr` also accepts `"pointy"`) |
+
+```rust
+let qr = QrCode::with_size(300)
+    .eye(EyeStyle::Circle)
+    .internal_eye(EyeStyle::Rounded);
+```
+
+### Per-eye colors (`eye_color(0..=2)`)
+
+Override the outer ring color and optional inner 3x3 eye color for each corner independently:
+
+- `0` — Top-left eye
+- `1` — Bottom-left eye
+- `2` — Top-right eye
+
+```rust
+let qr = QrCode::with_size(300)
+    .eye_color(0, Rgb::new(239, 68, 68), Some(Rgb::new(153, 27, 27))) // Top-left: outer + inner
+    .eye_color(1, Rgb::new(16, 185, 129), None)                       // Bottom-left: outer + inner share color
+    .eye_color(2, Rgb::new(59, 130, 246), Some(Rgb::new(30, 64, 175))); // Top-right
+```
+
+Passing an index greater than `2` records `QrCodeError::InvalidEyeNumber`.
+
+## Gradients (`GradientType`)
+
+Apply a two-stop foreground gradient across QR modules using `.gradient(start, end, gradient_type)`:
+
+| Variant | String Value | Direction / Geometry |
+|---|---|---|
+| `GradientType::Vertical` | `"vertical"` | Top-to-bottom linear gradient (default) |
+| `GradientType::Horizontal` | `"horizontal"` | Left-to-right linear gradient |
+| `GradientType::Diagonal` | `"diagonal"` | Top-left to bottom-right linear gradient |
+| `GradientType::InverseDiagonal` | `"inverse_diagonal"` | Bottom-left to top-right linear gradient |
+| `GradientType::Radial` | `"radial"` | Center-outward radial gradient |
+
+```rust
+let svg = QrCode::with_size(320)
+    .gradient(
+        Rgb::from_hex("#6366f1")?,
+        Rgb::from_hex("#ec4899")?,
+        GradientType::Radial,
+    )
+    .generate("https://linkx.tr")?;
+```
+
+<Note>
+  Gradients render natively in SVG and are preserved when rasterizing to `Png`, `Webp`, `Jpeg`, and `Bmp` via `resvg`. Per-eye overrides via `eye_color()` take precedence over the gradient on those eyes.
+</Note>
+
+## Color models (`Rgb`, `Cmyk`, `Gray`)
+
+`.color(...)` and `.background_color(...)` accept any type implementing `Into<ColorValue>`: `Rgb`, `Cmyk`, or `Gray`.
+
+### `Rgb`
+
+`Rgb` channels `r`, `g`, `b` use `0..=255`, and alpha `a` uses `0..=100` (`100` = opaque):
+
+```rust
+use std::str::FromStr;
+use linkxtr_qrcode::prelude::*;
+
+let solid = Rgb::new(30, 64, 175);
+let translucent = Rgb::with_alpha(30, 64, 175, 75)?;
+
+// 3-char and 6-char hex strings (with or without '#')
+let hex6 = Rgb::from_hex("#ff5600")?;
+let hex3 = Rgb::from_hex("f50")?; // expands to #ff5500
+
+// CSV ("r,g,b" or "r,g,b,a") or generic parser (hex or CSV)
+let csv = Rgb::from_csv("10, 20, 30, 50")?;
+let parsed = Rgb::parse("#0f5c54")?;
+let from_str = Rgb::from_str("255,86,0")?;
+
+// Conversions and formatting
+let hex_str = solid.to_hex();   // "#1e40af"
+let css_str = translucent.to_css(); // "rgba(30, 64, 175, 0.75)"
+let as_cmyk = solid.to_cmyk();
+let as_gray = solid.to_gray();
+```
+
+### `Cmyk`
+
+`Cmyk` channels `c`, `m`, `y`, `k` and alpha `a` all validate `0..=100`. Use `.cmyk()` on `QrCode` to switch `ColorModel::Cmyk` (converting existing foreground/background colors) and emit native PostScript `setcmykcolor` operators in EPS output:
+
+```rust
+let fg = Cmyk::new(0, 85, 100, 0)?;
+let bg = Cmyk::with_alpha(0, 0, 0, 0, 100)?;
+
+let eps = QrCode::with_format(Format::Eps)
+    .size(400)
+    .cmyk()
+    .color(fg)
+    .background_color(bg)
+    .generate("https://linkx.tr")?;
+```
+
+### `Gray`
+
+`Gray` uses `0` (black) to `100` (white) with optional alpha `0..=100`. Call `.gray(value, background)` on `QrCode` to set grayscale foreground and optional background (defaults to `100` white) and switch to `ColorModel::Gray` (emitting `setgray` in EPS output):
+
+```rust
+// Foreground 15% gray, default white (100) background
+let qr_gray = QrCode::with_size(240).gray(15, None);
+
+// Foreground 20% gray, 95% light-gray background
+let qr_custom_gray = QrCode::with_size(240).gray(20, Some(95));
+
+// Or construct a Gray value directly
+let gray_val = Gray::with_alpha(25, 90)?;
+let rgb_qr = QrCode::new().rgb().color(gray_val);
+```
+
+## Logo merging (`merge` & `merge_bytes`)
+
+Embed a centered raster logo (PNG, JPEG, WebP, BMP, or GIF) into SVG, raster, or EPS QR codes. The `percentage` parameter controls the fraction of the QR code width/height covered by the logo and must be within **`0.01..=0.50`**:
+
+```rust
+use linkxtr_qrcode::prelude::*;
+
+// From a file path on disk
+let with_file = QrCode::with_size(320)
+    .error_correction(ErrorCorrectionLevel::High)
+    .merge("assets/logo.png", 0.25)
+    .generate("https://linkx.tr")?;
+
+// From in-memory image bytes
+let logo_bytes = std::fs::read("assets/logo.png")?;
+let with_bytes = QrCode::with_size(320)
+    .format(Format::Png)
+    .error_correction(ErrorCorrectionLevel::High)
+    .merge_bytes(logo_bytes, 0.2)
+    .generate("https://linkx.tr")?;
+```
+
+<Warning>
+  Always pair logo overlays with `ErrorCorrectionLevel::High` (~30% redundancy) and keep `percentage` around `0.15..=0.25` so scanners can reliably recover modules covered by the logo. Values outside `0.01..=0.50` produce `QrCodeError::InvalidMergePercentage`.
+</Warning>
