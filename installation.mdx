@@ -1,219 +1,413 @@
 ---
-title: "Install Laravel QR Code in Your Laravel Application"
+title: "Install Linkxtr QR Code"
 sidebarTitle: "Installation"
-description: "Add the linkxtr/laravel-qrcode package to your Laravel 12+ project with Composer, then optionally publish the config to set app-wide defaults."
+description: "Install QR Code in PHP (linkxtr/laravel-qrcode), Rust (linkxtr-qrcode), or Go (laravel-qrcode-go), configure service providers, and set up environment defaults."
 ---
 
-Installing Laravel QR Code takes about a minute. The package uses Laravel's package auto-discovery, so you won't touch `config/app.php` at all — just require the package and start generating.
+Choose your runtime below to install the package, wire up framework integration (or standalone mode), and configure environment defaults.
 
-<Steps>
-  <Step title="Require the package">
-    Run the following command from your project root:
+<Tabs>
+  <Tab title="PHP">
+    Installing Laravel QR Code takes about a minute. The package uses Laravel's package auto-discovery, so you won't touch `config/app.php` at all — just require the package and start generating.
 
-    ```bash
-    composer require linkxtr/laravel-qrcode
-    ```
-
-    Composer resolves the package and its only production dependency, `bacon/bacon-qr-code`.
-
-  </Step>
-
-  <Step title="Confirm auto-discovery (nothing to do)">
-    Laravel automatically registers the service provider and the `QrCode` facade alias. You don't need to edit `config/app.php`.
-
-    To verify, run:
-
-    ```bash
-    php artisan about
-    ```
-
-    You should see `Linkxtr\QrCode\QrCodeServiceProvider` listed under **Providers**.
-
-    <Note>
-      If your application has disabled package auto-discovery, add the provider and alias manually in `config/app.php`:
-
-      ```php
-      'providers' => [
-          Linkxtr\QrCode\QrCodeServiceProvider::class,
-      ],
-
-      'aliases' => [
-          'QrCode' => Linkxtr\QrCode\Facades\QrCode::class,
-      ],
-      ```
-    </Note>
-
-  </Step>
-
-  <Step title="Publish the config (optional)">
-    If you want to set app-wide defaults — such as a different output format, a custom size, or a brand color — publish the config file:
-
-    ```bash
-    php artisan vendor:publish --tag=qrcode-config
-    ```
-
-    This creates `config/qrcode.php` in your project:
-
-    ```php config/qrcode.php
-    <?php
-
-    declare(strict_types=1);
-
-    return [
-
-        /*
-        |--------------------------------------------------------------------------
-        | Default Format
-        |--------------------------------------------------------------------------
-        |
-        | Supported: "png", "eps", "svg", "webp"
-        | Default: "svg" (no image extension required)
-        |
-        */
-        'format' => env('QR_CODE_FORMAT', 'svg'),
-
-        /*
-        |--------------------------------------------------------------------------
-        | Default Size
-        |--------------------------------------------------------------------------
-        |
-        | Size of the QR code in pixels. Default: 400.
-        |
-        */
-        'size' => (int) (env('QR_CODE_SIZE') ?? 400),
-
-        /*
-        |--------------------------------------------------------------------------
-        | Default Margin
-        |--------------------------------------------------------------------------
-        |
-        | Quiet-zone margin around the QR code. Default: 4.
-        |
-        */
-        'margin' => (int) (env('QR_CODE_MARGIN') ?? 4),
-
-        /*
-        |--------------------------------------------------------------------------
-        | Default Color
-        |--------------------------------------------------------------------------
-        |
-        | Foreground color. Accepted formats:
-        |   CSV string  "R,G,B"       e.g. "0,0,0"
-        |   CSV string  "R,G,B,A"     e.g. "0,0,0,100"  (alpha 0–100)
-        |   Hex string  "#RRGGBB"     e.g. "#000000"
-        |
-        */
-        'color' => env('QR_CODE_COLOR', '0,0,0'),
-
-        /*
-        |--------------------------------------------------------------------------
-        | Default Background Color
-        |--------------------------------------------------------------------------
-        |
-        | Background color. Accepts the same formats as 'color' above.
-        |
-        */
-        'background_color' => env('QR_CODE_BACKGROUND_COLOR', '255,255,255'),
-
-        /*
-        |--------------------------------------------------------------------------
-        | Error Correction Level
-        |--------------------------------------------------------------------------
-        |
-        | Supported: 'L' (7%), 'M' (15%), 'Q' (25%), 'H' (30%)
-        | Default: 'M'
-        |
-        */
-        'error_correction' => env('QR_CODE_ERROR_CORRECTION', 'M'),
-
-        /*
-        |--------------------------------------------------------------------------
-        | Encoding
-        |--------------------------------------------------------------------------
-        |
-        | Character encoding used when building the QR payload. Default: 'UTF-8'.
-        |
-        */
-        'encoding' => env('QR_CODE_ENCODING', 'UTF-8'),
-
-        /*
-        |--------------------------------------------------------------------------
-        | Force GD Backend
-        |--------------------------------------------------------------------------
-        |
-        | Set to true if Imagick is installed but you want to force GD instead
-        | (e.g., strict server security policies).
-        |
-        */
-        'force_gd' => env('QR_CODE_FORCE_GD', false),
-    ];
-    ```
-
-    ### Environment variable overrides
-
-    Every key in the config file reads from a corresponding environment variable, so you can change defaults per-environment without touching the published file:
-
-    | Environment variable | Config key | Default |
-    |---|---|---|
-    | `QR_CODE_FORMAT` | `format` | `svg` |
-    | `QR_CODE_SIZE` | `size` | `400` |
-    | `QR_CODE_MARGIN` | `margin` | `4` |
-    | `QR_CODE_COLOR` | `color` | `0,0,0` |
-    | `QR_CODE_BACKGROUND_COLOR` | `background_color` | `255,255,255` |
-    | `QR_CODE_ERROR_CORRECTION` | `error_correction` | `M` |
-    | `QR_CODE_ENCODING` | `encoding` | `UTF-8` |
-    | `QR_CODE_FORCE_GD` | `force_gd` | `false` |
-
-    <Tip>
-      Config-driven defaults apply automatically when you use the `QrCode` facade, the `<x-qr-code>` Blade component, or resolve `Linkxtr\QrCode\Generator` from Laravel's container. They do **not** apply when you call `new Generator()` directly without passing a config array.
-    </Tip>
-
-  </Step>
-
-  <Step title="Install ext-imagick for PNG/WebP (optional)">
-    SVG and EPS output require no image extensions. For PNG and WebP, the package needs either `ext-imagick` or `ext-gd`.
-
-    <CardGroup cols={2}>
-      <Card title="Imagick (recommended)" icon="star">
-        Provides higher-quality raster output. Install via your system package manager:
+    <Steps>
+      <Step title="Require the package">
+        Run the following command from your project root:
 
         ```bash
-        # Ubuntu / Debian
-        sudo apt-get install php-imagick
-
-        # macOS (Homebrew)
-        brew install imagemagick
-        pecl install imagick
+        composer require linkxtr/laravel-qrcode
         ```
-      </Card>
-      <Card title="GD (automatic fallback)" icon="rotate-left">
-        GD ships with most PHP distributions. If `ext-imagick` is not detected, the package silently falls back to GD for PNG and WebP — no configuration needed.
-      </Card>
-    </CardGroup>
 
-    <Warning>
-      `ext-imagick` is required for several raster features:
+        Composer resolves the package and its only production dependency, `bacon/bacon-qr-code`.
+      </Step>
 
-      - **WebP output** — GD can produce PNG but **not** WebP.
-      - **Non-square module styles** — `dot` and `round` styles require Imagick.
-      - **Gradients** — multi-color foreground gradients require Imagick.
-      - **Custom eye colors** — per-eye color overrides set with `eyeColor()` require Imagick.
+      <Step title="Confirm auto-discovery (nothing to do)">
+        Laravel automatically registers the service provider and the `QrCode` facade alias. You don't need to edit `config/app.php`.
 
-      Using any of these features without Imagick throws a `MissingExtensionException`. SVG and EPS output are unaffected and support every feature without Imagick.
-    </Warning>
+        To verify, run:
 
-    To force GD even when Imagick is present, set `QR_CODE_FORCE_GD=true` in your `.env` file or publish the config and set `'force_gd' => true`.
+        ```bash
+        php artisan about
+        ```
 
-  </Step>
-</Steps>
+        You should see `Linkxtr\QrCode\QrCodeServiceProvider` listed under **Providers**.
 
-## What's installed
+        <Note>
+          If your application has disabled package auto-discovery, add the provider and alias manually in `config/app.php`:
 
-After completing the steps above, your application has:
+          ```php
+          'providers' => [
+              Linkxtr\QrCode\QrCodeServiceProvider::class,
+          ],
 
-- The `QrCode` facade available globally
-- The `<x-qr-code>` and `<x-qrcode>` Blade components registered
-- The `php artisan qr:generate` Artisan command available
-- An optional `config/qrcode.php` with app-wide defaults
+          'aliases' => [
+              'QrCode' => Linkxtr\QrCode\Facades\QrCode::class,
+          ],
+          ```
+        </Note>
+      </Step>
+
+      <Step title="Publish the config (optional)">
+        If you want to set app-wide defaults — such as a different output format, a custom size, or a brand color — publish the config file:
+
+        ```bash
+        php artisan vendor:publish --tag=qrcode-config
+        ```
+
+        This creates `config/qrcode.php` in your project:
+
+        ```php config/qrcode.php
+        <?php
+
+        declare(strict_types=1);
+
+        return [
+
+            /*
+            |--------------------------------------------------------------------------
+            | Default Format
+            |--------------------------------------------------------------------------
+            |
+            | Supported: "png", "eps", "svg", "webp"
+            | Default: "svg" (no image extension required)
+            |
+            */
+            'format' => env('QR_CODE_FORMAT', 'svg'),
+
+            /*
+            |--------------------------------------------------------------------------
+            | Default Size
+            |--------------------------------------------------------------------------
+            |
+            | Size of the QR code in pixels. Default: 400.
+            |
+            */
+            'size' => (int) (env('QR_CODE_SIZE') ?? 400),
+
+            /*
+            |--------------------------------------------------------------------------
+            | Default Margin
+            |--------------------------------------------------------------------------
+            |
+            | Quiet-zone margin around the QR code. Default: 4.
+            |
+            */
+            'margin' => (int) (env('QR_CODE_MARGIN') ?? 4),
+
+            /*
+            |--------------------------------------------------------------------------
+            | Default Color
+            |--------------------------------------------------------------------------
+            |
+            | Foreground color. Accepted formats:
+            |   CSV string  "R,G,B"       e.g. "0,0,0"
+            |   CSV string  "R,G,B,A"     e.g. "0,0,0,100"  (alpha 0–100)
+            |   Hex string  "#RRGGBB"     e.g. "#000000"
+            |
+            */
+            'color' => env('QR_CODE_COLOR', '0,0,0'),
+
+            /*
+            |--------------------------------------------------------------------------
+            | Default Background Color
+            |--------------------------------------------------------------------------
+            |
+            | Background color. Accepts the same formats as 'color' above.
+            |
+            */
+            'background_color' => env('QR_CODE_BACKGROUND_COLOR', '255,255,255'),
+
+            /*
+            |--------------------------------------------------------------------------
+            | Error Correction Level
+            |--------------------------------------------------------------------------
+            |
+            | Supported: 'L' (7%), 'M' (15%), 'Q' (25%), 'H' (30%)
+            | Default: 'M'
+            |
+            */
+            'error_correction' => env('QR_CODE_ERROR_CORRECTION', 'M'),
+
+            /*
+            |--------------------------------------------------------------------------
+            | Encoding
+            |--------------------------------------------------------------------------
+            |
+            | Character encoding used when building the QR payload. Default: 'UTF-8'.
+            |
+            */
+            'encoding' => env('QR_CODE_ENCODING', 'UTF-8'),
+
+            /*
+            |--------------------------------------------------------------------------
+            | Force GD Backend
+            |--------------------------------------------------------------------------
+            |
+            | Set to true if Imagick is installed but you want to force GD instead
+            | (e.g., strict server security policies).
+            |
+            */
+            'force_gd' => env('QR_CODE_FORCE_GD', false),
+        ];
+        ```
+
+        #### Environment variable overrides
+
+        Every key in the config file reads from a corresponding environment variable, so you can change defaults per-environment without touching the published file:
+
+        | Environment variable | Config key | Default |
+        |---|---|---|
+        | `QR_CODE_FORMAT` | `format` | `svg` |
+        | `QR_CODE_SIZE` | `size` | `400` |
+        | `QR_CODE_MARGIN` | `margin` | `4` |
+        | `QR_CODE_COLOR` | `color` | `0,0,0` |
+        | `QR_CODE_BACKGROUND_COLOR` | `background_color` | `255,255,255` |
+        | `QR_CODE_ERROR_CORRECTION` | `error_correction` | `M` |
+        | `QR_CODE_ENCODING` | `encoding` | `UTF-8` |
+        | `QR_CODE_FORCE_GD` | `force_gd` | `false` |
+
+        <Tip>
+          Config-driven defaults apply automatically when you use the `QrCode` facade, the `<x-qr-code>` Blade component, or resolve `Linkxtr\QrCode\Generator` from Laravel's container. They do **not** apply when you call `new Generator()` directly without passing a config array.
+        </Tip>
+      </Step>
+
+      <Step title="Install ext-imagick for PNG/WebP (optional)">
+        SVG and EPS output require no image extensions. For PNG and WebP, the package needs either `ext-imagick` or `ext-gd`.
+
+        <CardGroup cols={2}>
+          <Card title="Imagick (recommended)" icon="star">
+            Provides higher-quality raster output. Install via your system package manager:
+
+            ```bash
+            # Ubuntu / Debian
+            sudo apt-get install php-imagick
+
+            # macOS (Homebrew)
+            brew install imagemagick
+            pecl install imagick
+            ```
+          </Card>
+          <Card title="GD (automatic fallback)" icon="rotate-left">
+            GD ships with most PHP distributions. If `ext-imagick` is not detected, the package silently falls back to GD for PNG and WebP — no configuration needed.
+          </Card>
+        </CardGroup>
+
+        <Warning>
+          `ext-imagick` is required for several raster features:
+
+          - **WebP output** — GD can produce PNG but **not** WebP.
+          - **Non-square module styles** — `dot` and `round` styles require Imagick.
+          - **Gradients** — multi-color foreground gradients require Imagick.
+          - **Custom eye colors** — per-eye color overrides set with `eyeColor()` require Imagick.
+
+          Using any of these features without Imagick throws a `MissingExtensionException`. SVG and EPS output are unaffected and support every feature without Imagick.
+        </Warning>
+
+        To force GD even when Imagick is present, set `QR_CODE_FORCE_GD=true` in your `.env` file or publish the config and set `'force_gd' => true`.
+      </Step>
+    </Steps>
+
+    ### What's installed
+
+    - The `QrCode` facade available globally
+    - The `<x-qr-code>` and `<x-qrcode>` Blade components registered
+    - The `php artisan qr:generate` Artisan command available
+    - An optional `config/qrcode.php` with app-wide defaults
+  </Tab>
+
+  <Tab title="Rust">
+    Install **`linkxtr-qrcode`** with Cargo and register `QrCodeServiceProvider` in your **Laravel for Rust** application — or disable default features for standalone Rust usage.
+
+    ### Requirements
+
+    | Requirement | Minimum Version | Notes |
+    |---|---|---|
+    | **Rust** | `1.99+` | Uses Rust Edition `2024` |
+    | **laravel-rust** | `0.1+` | Enabled via default `laravel` feature |
+    | **Native C libraries** | None | Pure Rust (`#![forbid(unsafe_code)]`) |
+
+    ### Install the crate
+
+    <CodeGroup>
+      ```bash Laravel for Rust (default)
+      cargo add linkxtr-qrcode
+      ```
+
+      ```bash Standalone Rust (no laravel-rust)
+      cargo add linkxtr-qrcode --no-default-features
+      ```
+    </CodeGroup>
+
+    Or configure standalone mode explicitly in `Cargo.toml`:
+
+    ```toml Cargo.toml
+    [dependencies]
+    linkxtr-qrcode = { version = "0.1", default-features = false }
+    ```
+
+    With the default `laravel` feature enabled, you get `QrCodeServiceProvider`, `Inject<QrCode>`, `IntoResponse`, `generate_cached()`, MiniJinja's `{{ qrcode(...) }}` helper, and the `qrcode:generate` CLI command.
+
+    ### Register `QrCodeServiceProvider`
+
+    In your Laravel for Rust application entry point (for example `src/app.rs` or `src/main.rs`), add `QrCodeServiceProvider` inside `Application::configure().with_providers(...)`:
+
+    ```rust src/app.rs
+    use std::process::ExitCode;
+
+    use laravel::Application;
+    use linkxtr_qrcode::prelude::*;
+
+    pub fn run() -> ExitCode {
+        Application::configure()
+            .with_providers(|providers| {
+                providers.add(QrCodeServiceProvider);
+            })
+            .run()
+    }
+    ```
+
+    When registered, `QrCodeServiceProvider` automatically:
+    1. Populates `QrCodeConfig` from `.env` variables (`QRCODE_*`).
+    2. Registers a singleton `QrCode` instance in the container (resolvable via `Inject<QrCode>`).
+    3. Registers the `qrcode(...)` function on MiniJinja's `ViewConfig`.
+    4. Registers the `qrcode:generate` command on the console kernel.
+
+    ### Environment variables (`QRCODE_*`)
+
+    `QrCodeServiceProvider` reads these optional environment variables from `.env` when building `QrCodeConfig`:
+
+    | Variable | Default | Allowed Values / Notes |
+    |---|---|---|
+    | `QRCODE_FORMAT` | `svg` | `svg`, `png`, `eps`, `webp`, `jpeg` (`jpg`), `bmp` |
+    | `QRCODE_SIZE` | `200` | Output width and height in pixels (`u32 > 0`) |
+    | `QRCODE_MARGIN` | `1` | Quiet-zone margin in modules (`u32`) |
+    | `QRCODE_ERROR_CORRECTION` | `L` | `L`, `M`, `Q`, `H` (or `low`, `medium`, `quartile`, `high`) |
+    | `QRCODE_CACHE_ENABLED` | `false` | `true` or `false` — enables caching by default |
+    | `QRCODE_CACHE_TTL` | `86400` / `3600` | Cache TTL in seconds (`u64`). When unset, in-memory `QrCodeCache` defaults to `86400`s and `generate_cached()` defaults to `3600`s |
+    | `QRCODE_CACHE_STORE` | `None` | Named `laravel::cache` store for `generate_cached()` (uses default store when unset or blank) |
+
+    ```dotenv .env
+    QRCODE_FORMAT=svg
+    QRCODE_SIZE=300
+    QRCODE_MARGIN=2
+    QRCODE_ERROR_CORRECTION=H
+    QRCODE_CACHE_ENABLED=true
+    QRCODE_CACHE_TTL=3600
+    QRCODE_CACHE_STORE=redis
+    ```
+
+    <Note>
+      If `QRCODE_SIZE` is `0` or `QRCODE_CACHE_STORE` is empty/whitespace, `QrCodeServiceProvider` ignores it and keeps the default value.
+    </Note>
+  </Tab>
+
+  <Tab title="Go">
+    Install **`github.com/Linkxtr/laravel-qrcode-go`** with `go get` and optionally wire the `laravelqr` subpackage into your **Laravel for Go** (`go.laravel.com`) application.
+
+    ### Requirements
+
+    | Requirement | Minimum Version | Notes |
+    |---|---|---|
+    | **Go** | `1.27+` | Module targets `go 1.27.4` |
+    | **go.laravel.com** | `v0.1.1` | Required only when importing the `laravelqr` subpackage |
+    | **CGo / Native C libraries** | None | 100% pure Go (`CGO_ENABLED=0`), including pure-Go WebP |
+
+    ### Install the module
+
+    ```bash
+    go get github.com/Linkxtr/laravel-qrcode-go@v0.1.0
+    ```
+
+    ### Choose your import path
+
+    `laravel-qrcode-go` splits core QR rendering from framework integration across two packages in the same module:
+
+    <CodeGroup>
+      ```go Standalone Go (qrcode)
+      import qrcode "github.com/Linkxtr/laravel-qrcode-go"
+      ```
+
+      ```go Laravel for Go (laravelqr)
+      import (
+          qrcode "github.com/Linkxtr/laravel-qrcode-go"
+          "github.com/Linkxtr/laravel-qrcode-go/laravelqr"
+      )
+      ```
+    </CodeGroup>
+
+    - **Standalone (`qrcode`)**: Includes `*qrcode.Generator`, all 6 output formats (`FormatSVG`..`FormatBMP`), all 12 built-in `DataType` builders, `RGB`/`CMYK`/`Gray` color spaces, `Merge`/`MergeBytes`, in-memory TTL `Cache`, and `Result.ServeHTTP`.
+    - **Laravel for Go (`laravelqr`)**: Adds `laravelqr.Package`, `laravelqr.From`, `LoadConfigFromEnv` / `NewFromEnv`, `GenerateCached` / `GenerateDataCached`, `TemplateFuncs`, `Response` / `Handler`, and `GenerateCommand` (`qrcode:generate`).
+
+    ### Register `laravelqr.Package`
+
+    In your Laravel for Go application entry point, add `laravelqr.Package()` to `laravel.Options.Packages`:
+
+    ```go main.go
+    package main
+
+    import (
+    	laravel "go.laravel.com"
+    	"go.laravel.com/config"
+    	"go.laravel.com/routing"
+    	"go.laravel.com/web"
+
+    	qrcode "github.com/Linkxtr/laravel-qrcode-go"
+    	"github.com/Linkxtr/laravel-qrcode-go/laravelqr"
+    )
+
+    func main() {
+    	laravel.Run(laravel.Options{
+    		Packages: []laravel.Package{laravelqr.Package()},
+    		Routes: laravel.Routes{
+    			Web: func(route *routing.Router, _ *config.Config) {
+    				route.Get("/qr", func(r *web.Request) *web.Response {
+    					gen := laravelqr.From(r)
+    					res, err := gen.Size(280).Generate("https://linkx.tr")
+    					if err != nil {
+    						return web.Fail(err)
+    					}
+    					return laravelqr.Response(res)
+    				})
+    			},
+    		},
+    	})
+    }
+    ```
+
+    When registered, `laravelqr.Package()` automatically:
+    1. Loads `QRCODE_*` environment variables via `laravelqr.NewFromEnv(app.Env())` — or uses the custom `*qrcode.Generator` if you pass `laravelqr.Package(customGen)`.
+    2. Registers the `*qrcode.Generator` service on the container (resolvable with `laravelqr.From(ctx)`).
+    3. Registers the `qrcode:generate` Artisan-style console command via `laravelqr.RegisterCommands`.
+    4. Registers the `qrcode` template function globally via `app.ViewFuncs` using `laravelqr.TemplateFuncs(gen)`.
+
+    ### Environment variables (`QRCODE_*`)
+
+    `laravelqr.LoadConfigFromEnv` reads these 7 optional environment variables from `.env` (or `config.ReadEnv(config.Root())`):
+
+    | Variable | Default | Allowed Values / Notes |
+    |---|---|---|
+    | `QRCODE_FORMAT` | `svg` | `svg`, `png`, `eps`, `webp`, `jpeg` (`jpg`), `bmp` |
+    | `QRCODE_SIZE` | `200` | Output width and height in pixels (integer `> 0`) |
+    | `QRCODE_MARGIN` | `1` | Quiet-zone margin in modules (integer `>= 0`) |
+    | `QRCODE_ERROR_CORRECTION` | `L` | `L`, `M`, `Q`, `H` (or `low`, `medium`, `quartile`, `high`) |
+    | `QRCODE_CACHE_ENABLED` | `false` | `true` or `false` — enables caching for `Generate` and `GenerateCached` |
+    | `QRCODE_CACHE_TTL` | `3600` | Non-negative integer seconds (e.g. `3600`) or Go duration string (e.g. `10m`, `1h`). When unset, `laravelqr.GenerateCached` defaults to `1h` and in-memory `qrcode.Cache` defaults to `24h` |
+    | `QRCODE_CACHE_STORE` | `""` | Named `go.laravel.com/cache` store (defaults to the default cache store when blank) |
+
+    ```dotenv .env
+    QRCODE_FORMAT=svg
+    QRCODE_SIZE=300
+    QRCODE_MARGIN=2
+    QRCODE_ERROR_CORRECTION=H
+    QRCODE_CACHE_ENABLED=true
+    QRCODE_CACHE_TTL=3600
+    QRCODE_CACHE_STORE=redis
+    ```
+
+    <Note>
+      Invalid values (such as `QRCODE_SIZE=0`, negative `QRCODE_MARGIN`, or an unknown `QRCODE_FORMAT`) are aggregated in `env.Err()` and returned as an error by `LoadConfigFromEnv`, `NewFromEnv`, and `laravelqr.Package().Register(...)`.
+    </Note>
+  </Tab>
+</Tabs>
 
 Continue to the [Quickstart](/quickstart) to generate your first QR code.

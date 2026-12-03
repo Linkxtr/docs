@@ -1,75 +1,230 @@
 ---
-title: "Laravel QR Code — Clean QR Code Generation for Laravel"
+title: "QR Code — Multi-Runtime QR Code Generation (PHP · Rust · Go)"
 sidebarTitle: "Introduction"
-description: "Laravel QR Code is a fluent, modern QR code generator for Laravel 12+ / 13+. Generate SVG, PNG, WebP, and EPS codes via facade, Blade component, or CLI."
+description: "Linkxtr QR Code delivers an immutable, fluent QR code generation API with full feature parity across PHP (linkxtr/laravel-qrcode), Rust (linkxtr-qrcode), and Go (laravel-qrcode-go)."
 ---
 
-Laravel QR Code gives you a clean, fluent API for generating QR codes in any Laravel 12+ / 13+ application. Whether you need a one-liner in a Blade view, a controller action that encodes a vCard, or a build-script that writes PNGs to disk, the package covers all three with zero boilerplate.
+**Linkxtr QR Code** gives you one cohesive, immutable fluent API for generating vector, raster, and PostScript QR codes across three runtimes:
+
+- **PHP** (`linkxtr/laravel-qrcode` `^3.0`) — for Laravel 12+ / 13+ apps with Blade `<x-qr-code>` and `php artisan qr:generate`
+- **Rust** (`linkxtr-qrcode` `v0.1.0`) — pure-Rust (`#![forbid(unsafe_code)]`, zero C/Imagick dependencies) for `laravel-rust` (`0.1+`) or standalone Rust
+- **Go** (`github.com/Linkxtr/laravel-qrcode-go` `v0.1.0`) — 100% pure Go (`CGO_ENABLED=0`, zero CGo) for `go.laravel.com` (`v0.1.1`) or standalone Go
 
 <CardGroup cols={2}>
-  <Card title="Fluent Facade" icon="wand-magic-sparkles">
-    Chain methods on `QrCode::` to set size, color, format, and error correction
-    — then call `generate()` to get the result.
+  <Card title="Immutable Fluent Builder" icon="wand-magic-sparkles" href="/usage/facade">
+    Every setter returns a cloned generator — safe across HTTP requests, async tasks, and concurrent goroutines.
   </Card>
-  <Card title="Blade Component" icon="code">
-    Drop `<x-qr-code data="…" />` into any template and get an accessible,
-    inline SVG or base64 image with no extra PHP.
+  <Card title="Templates & Views" icon="code" href="/usage/blade-component">
+    Render inline SVGs or base64 images via Blade `<x-qr-code>`, MiniJinja `{{ qrcode(...) }}`, or Go `html/template`.
   </Card>
-  <Card title="Artisan CLI" icon="terminal">
-    Run `php artisan qr:generate` for interactive generation or pass flags for
-    scripted, non-interactive output.
+  <Card title="Artisan CLI" icon="terminal" href="/usage/artisan-cli">
+    Generate QR codes from the terminal with `php artisan qr:generate` or `qrcode:generate` in Rust and Go.
   </Card>
-  <Card title="Rich Data Types" icon="database">
-    Built-in helpers for URLs, Email, SMS, WiFi, vCard, MeCard, Geo, WhatsApp,
-    Telegram, Calendar Events, BTC, and Ethereum.
+  <Card title="12 Built-in Data Types" icon="database" href="/data-types/overview">
+    Encode `WiFi`, `VCard`, `MeCard`, `Email`, `SMS`, `PhoneNumber`, `WhatsApp`, `Telegram`, `Geo`, `BTC`, `Ethereum`, and `CalendarEvent`.
   </Card>
-  <Card title="Multiple Formats" icon="file-image">
-    Output SVG (default, no extensions needed), PNG, WebP, or EPS. PNG and WebP
-    use Imagick when available, GD otherwise.
+  <Card title="Multi-Format Output" icon="file-image" href="/customization/styling">
+    Output SVG, PNG, WebP, and EPS everywhere — plus JPEG and BMP natively in Rust and Go.
   </Card>
-  <Card title="Deep Customization" icon="palette">
-    Control colors (RGB, RGBA, CMYK, grayscale), gradients, dot/round/square
-    module styles, eye styles, image merging, and error correction levels.
+  <Card title="Deep Customization" icon="palette" href="/customization/colors">
+    RGB/RGBA, CMYK, Grayscale, 5 directional gradients, module & eye shapes, per-eye colors, and centered logo merging.
   </Card>
-  <Card title="Auto-Discovery" icon="bolt">
-    The service provider and `QrCode` facade alias are registered automatically
-    — no `config/app.php` edits required.
+  <Card title="Caching & HTTP ETag" icon="bolt" href="/usage/facade">
+    Built-in Laravel cache support, in-memory TTL caches (Rust/Go), and HTTP `Content-Type` / `ETag` / `304 Not Modified` responses.
   </Card>
-  <Card title="Macros" icon="puzzle-piece">
-    Register your own named data types with Laravel's `Macroable` trait and call
-    them as first-class facade methods.
+  <Card title="Macros & Custom DataTypes" icon="puzzle-piece" href="/advanced/macros">
+    Extend with `QrCode::macro(...)` in PHP, `qrcode_datatype!` / `DataType` in Rust, or `qrcode.DataType` / `DataTypeFunc` in Go.
   </Card>
 </CardGroup>
 
+## Multi-runtime feature parity
+
+| Capability | `linkxtr/laravel-qrcode` (PHP) | `linkxtr-qrcode` (Rust) | `laravel-qrcode-go` (Go) |
+|---|---|---|---|
+| **Runtime & Toolchain** | PHP 8.3+ / Laravel 12+ & 13+ | Rust 1.99+ (Edition 2024) / `laravel-rust 0.1+` | Go 1.27+ / `go.laravel.com v0.1.1` |
+| **Image Dependencies** | `ext-imagick` or `ext-gd` for PNG/WebP | Pure Rust (`resvg` + `image`), zero C extensions | 100% Pure Go (`CGO_ENABLED=0`), pure-Go WebP |
+| **Entry Point** | `QrCode::` facade (`Generator`) | `Inject<QrCode>` or `QrCode::new()` | `qrcode.New()` or `laravelqr.From(ctx)` |
+| **Output Formats** | `svg`, `png`, `webp`, `eps` | `Svg`, `Png`, `Eps`, `Webp`, `Jpeg`, `Bmp` | `FormatSVG`, `FormatPNG`, `FormatEPS`, `FormatWEBP`, `FormatJPEG`, `FormatBMP` |
+| **Styles & Eyes** | `square`, `dot`, `round`; `eye` & `internalEye` | `Style`, `EyeStyle`, `internal_eye()`, `eye_color(0..=2)` | `Style`, `EyeStyle`, `InternalEye()`, `EyeColor(0..2)` |
+| **Color Models** | RGB, RGBA, CMYK, Grayscale, 5 Gradients | `Rgb` (hex/CSV/alpha), `Cmyk`, `Gray`, 5 `GradientType`s | `RGB` (hex/CSV/alpha), `CMYK`, `Gray`, 5 `GradientType`s |
+| **Logo Merging** | `merge()` / `mergeString()` | `merge()` / `merge_bytes()` (`0.01..=0.50`) | `Merge()` / `MergeBytes()` (`0.01..0.50`) |
+| **Structured DataTypes** | 12 built-in DataTypes | 12 built-in `DataType` structs + fluent methods | 12 built-in `DataType` builders + fluent methods |
+| **Extensibility** | `QrCode::macro(...)` | `DataType` trait & `qrcode_datatype!` | `qrcode.DataType` interface & `qrcode.DataTypeFunc` |
+| **Templates** | Blade `<x-qr-code>` component | MiniJinja `{{ qrcode(...) }}` & `to_view_html()` | `html/template` `{{ qrcode ... }}` & `ToTemplateHTML()` |
+| **Console CLI** | `php artisan qr:generate` | `qrcode:generate` (`GenerateQrCodeCommand`) | `qrcode:generate` (`laravelqr.GenerateCommand`) |
+| **Caching** | `cache()` / Laravel Cache | In-memory `QrCodeCache` + async `laravel::cache` | In-memory `qrcode.Cache` + `go.laravel.com/cache` |
+| **Standalone Mode** | — (Laravel package) | `--no-default-features` | Root `qrcode` package without `laravelqr` |
+
 ## Requirements
 
-| Dependency    | Required version                                                  |
-| ------------- | ----------------------------------------------------------------- |
-| PHP           | 8.3 or higher                                                     |
-| Laravel       | 12.0 / 13.0                                                    |
-| `ext-imagick` | Optional — recommended for PNG/WebP performance                   |
-| `ext-gd`      | Optional — automatic fallback for PNG/WebP when Imagick is absent |
+<Tabs>
+  <Tab title="PHP">
+    | Dependency | Required version |
+    |---|---|
+    | **PHP** | `8.3` or higher |
+    | **Laravel** | `12.0` / `13.0` |
+    | **`ext-imagick`** | Optional — recommended for PNG, WebP, gradients, non-square styles, and `eyeColor()` |
+    | **`ext-gd`** | Optional — automatic fallback for basic PNG when Imagick is absent |
 
-<Note>
-  SVG and EPS generation require no PHP image extensions. `ext-imagick` or
-  `ext-gd` is only needed when you output PNG or WebP.
-</Note>
+    <Note>
+      SVG and EPS generation require no PHP image extensions. `ext-imagick` or `ext-gd` is only needed when you output PNG or WebP.
+    </Note>
+  </Tab>
 
-## Version guidance
+  <Tab title="Rust">
+    | Dependency | Minimum version | Notes |
+    |---|---|---|
+    | **Rust** | `1.99+` | Uses Rust Edition `2024` |
+    | **`laravel-rust`** | `0.1+` | Optional; enabled by default `laravel` feature |
+    | **Native C libraries** | None | Pure Rust (`#![forbid(unsafe_code)]`) using `qrcode`, `resvg`, and `image` |
+  </Tab>
 
-| Package version    | PHP  | Laravel | Status             |
-| ------------------ | ---- | ------- | ------------------ |
-| **v3.x** (current) | 8.3+ | 12+ / 13+ | Active development |
-| v2.x               | 8.2+ | 11+     | Maintenance only   |
-| v1.x               | 8.1+ | 10      | Maintenance only   |
+  <Tab title="Go">
+    | Dependency | Minimum version | Notes |
+    |---|---|---|
+    | **Go** | `1.27+` | Module targets `go 1.27.4` |
+    | **`go.laravel.com`** | `v0.1.1` | Required only when importing the `laravelqr` subpackage |
+    | **CGo / Native C libraries** | None | 100% pure Go (`CGO_ENABLED=0`), including pure-Go WebP via `nativewebp` |
+  </Tab>
+</Tabs>
 
-Install `linkxtr/laravel-qrcode:^3.0` to get the latest v3.x release with semantic versioning protection. If your project runs Laravel 10, use `^1.0` instead.
+## Release highlights & version guidance
 
-<Tip>
-  Upgrading from v2.x? Read the [Upgrade Guide](/advanced/upgrade-guide) before
-  updating — the v3 API is a breaking change from the v2 interface.
-</Tip>
+<Tabs>
+  <Tab title="PHP">
+    | Package version | PHP | Laravel | Status |
+    |---|---|---|---|
+    | **v3.x** (current) | `8.3+` | `12+` / `13+` | Active development |
+    | v2.x | `8.2+` | `11+` | Maintenance only |
+    | v1.x | `8.1+` | `10` | Maintenance only |
+
+    Install `linkxtr/laravel-qrcode:^3.0` to get the latest v3.x release with semantic versioning protection. If your project runs Laravel 10, use `^1.0` instead.
+
+    <Tip>
+      Upgrading from v2.x? Read the [Upgrade Guide](/advanced/upgrade-guide) before updating — the v3 API is a breaking change from the v2 interface.
+    </Tip>
+  </Tab>
+
+  <Tab title="Rust">
+    [`linkxtr-qrcode v0.1.0`](https://github.com/Linkxtr/linkxtr-qrcode/releases/tag/v0.1.0) is the initial release of the pure-Rust QR code generator for **Laravel for Rust** (`laravel-rust 0.1+`) and standalone Rust:
+
+    - **Pure Rust & zero unsafe code**: Compiled with `#![forbid(unsafe_code)]`, Rust `1.99+` (Edition `2024`), and zero C, Imagick, or GD dependencies.
+    - **6 output formats**: `Format::Svg`, `Format::Png`, `Format::Eps`, `Format::Webp`, `Format::Jpeg`, and `Format::Bmp`.
+    - **Full styling & colors**: `Style::{Square, Dot, Round}`, `EyeStyle::{Square, Circle, Rounded}`, `internal_eye()`, `eye_color(0..=2)`, 5 `GradientType`s, `Rgb`/`Cmyk`/`Gray`, and `merge()` / `merge_bytes()`.
+    - **12 DataTypes + `qrcode_datatype!`**: All 12 structured payload types plus custom `DataType` trait and `qrcode_datatype!` declarative macro.
+    - **Two-tier caching & Laravel integration**: Thread-safe `QrCodeCache` + async `laravel::cache` (`generate_cached()` / `generate_data_cached()`), `QrCodeServiceProvider`, `Inject<QrCode>`, HTTP `IntoResponse`, MiniJinja `{{ qrcode(...) }}`, and `qrcode:generate`.
+  </Tab>
+
+  <Tab title="Go">
+    [`laravel-qrcode-go v0.1.0`](https://github.com/Linkxtr/laravel-qrcode-go/releases/tag/v0.1.0) ([pkg.go.dev](https://pkg.go.dev/github.com/Linkxtr/laravel-qrcode-go)) is the initial release of the 100% pure-Go QR code generator for **Go** and **Laravel for Go** (`go.laravel.com@v0.1.1`):
+
+    - **100% Pure Go (`CGO_ENABLED=0`)**: Zero CGo and zero Imagick, GD, or `libwebp` native dependencies — even lossless WebP encoding/decoding runs in pure Go (`nativewebp`).
+    - **6 output formats**: `FormatSVG`, `FormatPNG`, `FormatEPS`, `FormatWEBP`, `FormatJPEG`, and `FormatBMP`.
+    - **Full styling & colors**: `StyleSquare`/`StyleDot`/`StyleRound`, `EyeSquare`/`EyeCircle`/`EyeRounded`, `InternalEye()`, `EyeColor(0..2)`, 5 `GradientType`s, `RGB`/`CMYK`/`Gray`, and `Merge()` / `MergeBytes()`.
+    - **12 DataTypes + extensibility**: All 12 structured payload builders plus `qrcode.DataType` and `qrcode.DataTypeFunc`.
+    - **Caching, HTTP & `laravelqr`**: In-memory `qrcode.Cache` + `go.laravel.com/cache`, `Result.ServeHTTP` & `laravelqr.Response`/`Handler` (with `ETag` and `304 Not Modified`), `laravelqr.TemplateFuncs` (`{{ qrcode ... }}`), and `qrcode:generate`.
+  </Tab>
+</Tabs>
+
+## Quick example
+
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    use Linkxtr\QrCode\Facades\QrCode;
+
+    // One-liner default SVG generation
+    $quickSvg = QrCode::generate('https://linkx.tr');
+
+    // Styled PNG with gradient and logo overlay
+    $branded = QrCode::size(320)
+        ->format('png')
+        ->margin(2)
+        ->errorCorrection('H')
+        ->style('dot', 0.8)
+        ->eye('circle')
+        ->internalEye('pointy')
+        ->gradient('#0f5c54', '#38bdf8', 'diagonal')
+        ->merge(public_path('assets/logo.png'), 0.25)
+        ->generate('https://linkx.tr', public_path('qr.png'));
+    ```
+  </Tab>
+
+  <Tab title="Rust">
+    ```rust
+    use linkxtr_qrcode::prelude::*;
+
+    fn main() -> Result<(), QrCodeError> {
+        // One-liner default SVG generation
+        let quick_svg = QrCode::quick("https://linkx.tr")?;
+        assert!(quick_svg.is_svg());
+
+        // Styled PNG with gradient and logo overlay
+        let branded = QrCode::with_size(320)
+            .format(Format::Png)
+            .margin(2)
+            .error_correction(ErrorCorrectionLevel::High)
+            .style(Style::Dot, Some(0.8))
+            .eye(EyeStyle::Circle)
+            .internal_eye(EyeStyle::Rounded)
+            .gradient(
+                Rgb::from_hex("#0f5c54")?,
+                Rgb::from_hex("#38bdf8")?,
+                GradientType::Diagonal,
+            )
+            .merge("assets/logo.png", 0.25)
+            .generate("https://linkx.tr")?;
+
+        branded.save_to_file("public/qr.png")?;
+        Ok(())
+    }
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    ```go
+    package main
+
+    import (
+    	"log"
+    	"time"
+
+    	qrcode "github.com/Linkxtr/laravel-qrcode-go"
+    )
+
+    func main() {
+    	// Quick SVG generation
+    	svg, err := qrcode.Quick("https://linkx.tr")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	_ = svg.SaveToFile("qr.svg")
+
+    	// Fluent styled PNG with gradient & logo merge
+    	fg, _ := qrcode.ParseHex("#1e40af")
+    	end, _ := qrcode.ParseHex("#38bdf8")
+
+    	res, err := qrcode.New().
+    		Size(400).
+    		Margin(2).
+    		Format(qrcode.FormatPNG).
+    		ErrorCorrection(qrcode.ErrorHigh).
+    		Style(qrcode.StyleDot, 0.8).
+    		Eye(qrcode.EyeRounded).
+    		InternalEye(qrcode.EyeCircle).
+    		Gradient(fg, end, qrcode.GradientDiagonal).
+    		Merge("logo.png", 0.25).
+    		Cache(10 * time.Minute).
+    		Generate("https://linkx.tr")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	_ = res.SaveToFile("styled.png")
+    }
+    ```
+  </Tab>
+</Tabs>
 
 ## Next steps
 
-Ready to add QR codes to your app? Head to the [Quickstart](/quickstart) to generate your first code in under five minutes.
+Ready to add QR codes to your app? Continue to [Installation](/installation) or jump straight into the [Quickstart](/quickstart).

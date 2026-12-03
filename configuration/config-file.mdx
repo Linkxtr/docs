@@ -4,6 +4,10 @@ sidebarTitle: "Config File"
 description: "Publish and customize config/qrcode.php to set package-wide defaults for format, size, margin, colors, error correction, encoding, and rendering backend."
 ---
 
+<Note>
+  This page applies to the **PHP** package (`linkxtr/laravel-qrcode`). For **Rust** (`linkxtr-qrcode`) and **Go** (`laravel-qrcode-go`), defaults are configured via [`QRCODE_*` environment variables](/configuration/environment-variables) or `QrCodeConfig` / `qrcode.Config` in code.
+</Note>
+
 The `config/qrcode.php` file is the central place to define default values that apply across every QR code your application generates through the facade, Blade component, or service container. Publishing it is optional — the package ships with sensible defaults — but it gives you full control without touching a single line of generation code.
 
 ## Publish the config file

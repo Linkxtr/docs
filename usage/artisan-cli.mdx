@@ -1,126 +1,93 @@
 ---
-title: "Generate QR Codes via the qr:generate Artisan Command"
+title: "CLI Generation: Artisan & Console Commands"
 sidebarTitle: "Artisan CLI"
-description: "Use php artisan qr:generate to create QR codes in build scripts, batch exports, CI pipelines, or quick local tests without writing any PHP."
+description: "Generate QR codes from the command line across PHP (php artisan qr:generate), Rust (laravel qrcode:generate), and Go (qrcode:generate)."
 ---
 
-The `qr:generate` Artisan command lets you create QR codes directly from the terminal. It is ideal for build scripts, batch export pipelines, CI/CD workflows, and quick local tests — no PHP code required. The command supports two modes: **interactive** (guided prompts) and **non-interactive** (inline flags for scripting).
+Generate QR codes directly from the terminal for build scripts, batch export pipelines, CI/CD workflows, and quick local tests.
 
-## Interactive mode
+<Tabs>
+  <Tab title="PHP">
+    The `php artisan qr:generate` Artisan command supports two modes: **interactive** (guided Laravel Prompts) and **non-interactive** (inline flags for scripting).
 
-Run the command with no arguments to start a guided session. Laravel Prompts walks you through each option — payload, output path, format, and advanced settings — with sensible defaults at every step:
+    ### Interactive mode
 
-```bash
-php artisan qr:generate
-```
+    Run the command with no arguments to start a guided session:
 
-The prompt sequence:
-
-1. **Payload** — what to encode (e.g. a URL or plain text)
-2. **Output path** — where to save the file (leave blank to print to the console)
-3. **Format** — `svg`, `png`, `webp`, or `eps` (shown only when an output path is provided)
-4. **Advanced options** — confirm whether to configure size, colors, margin, and error correction
-
-<Note>
-  If you have already passed any advanced flag (e.g. `--size`), the
-  advanced-options prompt defaults to **yes** so you can fill in the remaining
-  fields interactively.
-</Note>
-
-<Frame caption="Interactive Laravel Prompts session in php artisan qr:generate">
-  <img src="/images/usage/cli-interactive-terminal.svg" alt="Interactive CLI terminal prompt preview" />
-</Frame>
-
-## Non-interactive mode
-
-Pass the payload as a positional argument and use flags to set every option. This mode is designed for scripting — it skips all prompts and exits immediately with a success or failure code.
-
-```bash
-# Save a 500 px SVG to public/
-php artisan qr:generate "https://example.com" \
-  --output=public/qr.svg \
-  --format=svg \
-  --size=500
-
-# Save a red PNG
-php artisan qr:generate "Hello World" \
-  --format=png \
-  --output=public/qr.png \
-  --color=255,0,0
-
-# High error correction, custom margin, white background
-php artisan qr:generate "https://example.com" \
-  --output=public/qr.svg \
-  --errorCorrection=H \
-  --margin=6 \
-  --backgroundColor=255,255,255
-
-# Print SVG to the console (no --output flag)
-php artisan qr:generate "https://example.com"
-```
-
-When you omit `--output`, the raw QR code is printed directly to stdout. For SVG this is human-readable markup; for binary formats pipe the output to a file:
-
-```bash
-php artisan qr:generate "https://example.com" --format=png > public/qr.png
-```
-
-## All available options
-
-<ParamField path="data" type="string">
-  **Positional argument.** The payload to encode in the QR code. Omit it to
-  enter interactive mode.
-</ParamField>
-
-<ParamField path="--output / -O" type="string">
-  File path to save the generated QR code (e.g. `public/qr.svg`,
-  `storage/app/exports/badge.png`). If omitted, the output is printed to the
-  console.
-</ParamField>
-
-<ParamField path="--format / -F" type="string" default="svg">
-  Output format: `svg`, `png`, `webp`, or `eps`. Unlike the Blade component, the
-  CLI supports all four formats including EPS for print workflows.
-</ParamField>
-
-<ParamField path="--size / -S" type="int" default="400">
-  Size of the QR code in pixels. Must be a positive integer.
-</ParamField>
-
-<ParamField path="--color / -C" type="string" default="0,0,0">
-  Foreground color as comma-separated RGB or RGBA integers. RGB channels are
-  `0–255`; the optional alpha channel is `0–100`. Examples: `255,0,0` (red),
-  `0,102,204,80` (blue at 80 % opacity).
-</ParamField>
-
-<ParamField path="--backgroundColor / -B" type="string" default="255,255,255">
-  Background color in the same `R,G,B` or `R,G,B,A` format as `--color`.
-</ParamField>
-
-<ParamField path="--errorCorrection / -E" type="string" default="M">
-  Error correction level: `L` (7 %), `M` (15 %), `Q` (25 %), or `H` (30 %). Use
-  `H` when overlaying a logo to ensure the QR code remains scannable.
-</ParamField>
-
-<ParamField path="--margin / -M" type="int" default="4">
-  Quiet-zone margin around the QR code. Must be zero or a positive integer.
-</ParamField>
-
-## Step-by-step: batch export
-
-Use the command in a shell loop to generate QR codes for a list of URLs in one go:
-
-<Steps>
-  <Step title="Create a URLs file">
     ```bash
-    cat > urls.txt <<EOF
-    https://example.com
-    https://laravel.com
-    https://packagist.org
-    EOF
+    php artisan qr:generate
     ```
-  </Step>
-  <Step title="Run the loop">
+
+    The prompt sequence:
+    1. **Payload** — what to encode (e.g. a URL or plain text)
+    2. **Output path** — where to save the file (leave blank to print to stdout)
+    3. **Format** — `svg`, `png`, `webp`, or `eps` (shown when an output path is provided)
+    4. **Advanced options** — size, colors, margin, and error correction
+
+    <Frame caption="Interactive Laravel Prompts session in php artisan qr:generate">
+      <img src="/images/usage/cli-interactive-terminal.svg" alt="Interactive CLI terminal prompt preview" />
+    </Frame>
+
+    ### Non-interactive mode
+
+    ```bash
+    # Save a 500 px SVG to public/
+    php artisan qr:generate "https://linkx.tr" \
+      --output=public/qr.svg \
+      --format=svg \
+      --size=500
+
+    # Save a red PNG
+    php artisan qr:generate "Hello World" \
+      --format=png \
+      --output=public/qr.png \
+      --color=255,0,0
+
+    # High error correction, custom margin, white background
+    php artisan qr:generate "https://linkx.tr" \
+      --output=public/qr.svg \
+      --errorCorrection=H \
+      --margin=6 \
+      --backgroundColor=255,255,255
+
+    # Print SVG to stdout (or pipe PNG)
+    php artisan qr:generate "https://linkx.tr"
+    php artisan qr:generate "https://linkx.tr" --format=png > public/qr.png
+    ```
+
+    ### All available options
+
+    <ParamField path="data" type="string">
+      **Positional argument.** Payload to encode. Omit to enter interactive mode.
+    </ParamField>
+    <ParamField path="--output / -O" type="string">
+      File path to save the generated QR code. Prints to stdout when omitted.
+    </ParamField>
+    <ParamField path="--format / -F" type="string" default="svg">
+      Output format: `svg`, `png`, `webp`, or `eps`.
+    </ParamField>
+    <ParamField path="--size / -S" type="int" default="400">
+      Size of the QR code in pixels.
+    </ParamField>
+    <ParamField path="--color / -C" type="string" default="0,0,0">
+      Foreground color as `R,G,B` or `R,G,B,A` (alpha `0–100`).
+    </ParamField>
+    <ParamField path="--backgroundColor / -B" type="string" default="255,255,255">
+      Background color in the same `R,G,B` or `R,G,B,A` format.
+    </ParamField>
+    <ParamField path="--errorCorrection / -E" type="string" default="M">
+      Error correction level: `L`, `M`, `Q`, or `H`.
+    </ParamField>
+    <ParamField path="--margin / -M" type="int" default="4">
+      Quiet-zone margin around the QR code.
+    </ParamField>
+
+    <Warning>
+      PHP CLI flags use **camelCase** (`--errorCorrection`, `--backgroundColor`) while `config/qrcode.php` keys use **snake_case** (`error_correction`, `background_color`).
+    </Warning>
+
+    ### Batch export example
+
     ```bash
     while IFS= read -r url; do
       slug=$(echo "$url" | sed 's|https\?://||;s|/|_|g')
@@ -130,67 +97,105 @@ Use the command in a shell loop to generate QR codes for a list of URLs in one g
         --size=400
     done < urls.txt
     ```
-  </Step>
-  <Step title="Verify the output">
+
+    Exit codes: `0` = success, `1` = validation error or file write failure.
+  </Tab>
+
+  <Tab title="Rust">
+    `QrCodeServiceProvider` registers `GenerateQrCodeCommand` (`qrcode:generate`) on the **Laravel for Rust** console kernel (`laravel qrcode:generate` / `cargo run -- qrcode:generate`), supporting all core styling, gradient, and logo-merging flags.
+
+    ### Usage examples
+
     ```bash
-    ls -lh public/qrcodes/
+    # Print SVG directly to stdout
+    cargo run -- qrcode:generate "https://linkx.tr" --size 240 --color "#1e40af"
+
+    # Save a styled PNG with gradient and centered logo
+    cargo run -- qrcode:generate "https://linkx.tr" \
+      --output public/qr.png \
+      --format png \
+      --size 400 \
+      --margin 2 \
+      --error-correction H \
+      --style dot \
+      --eye circle \
+      --color "#1e40af" \
+      --bg "#ffffff" \
+      --gradient-start "#0f5c54" \
+      --gradient-end "#38bdf8" \
+      --gradient-type diagonal \
+      --merge assets/logo.png \
+      --merge-percentage 0.25
     ```
-  </Step>
-</Steps>
 
-## Use cases
+    ### All available options
 
-<CardGroup cols={2}>
-  <Card title="Build scripts" icon="gears">
-    Generate static QR code assets during your deployment pipeline so they are
-    always up to date without runtime generation overhead.
-  </Card>
-  <Card title="Batch export" icon="layer-group">
-    Loop over a dataset and generate one QR code per record — product codes,
-    event tickets, asset tags — without writing a custom Artisan command.
-  </Card>
-  <Card title="CI/CD pipelines" icon="circle-check">
-    Validate that QR generation works in your environment after every deploy by
-    running a quick smoke test command in your pipeline.
-  </Card>
-  <Card title="Local testing" icon="flask">
-    Preview QR code output for any format or option combination instantly,
-    without spinning up a browser or writing throwaway PHP.
-  </Card>
-</CardGroup>
+    | Flag / Argument | Short | Value | Description |
+    |---|---|---|---|
+    | `payload` | — | `String` | Required positional text or URI payload to encode |
+    | `--output` | `-o` | `PATH` | Save output to file instead of printing to stdout |
+    | `--format` | `-f` | `FORMAT` | `svg`, `png`, `eps`, `webp`, `jpeg`, `bmp` |
+    | `--size` | `-s` | `u32` | Output pixel size |
+    | `--margin` | `-m` | `u32` | Quiet-zone margin in modules |
+    | `--error-correction` | `-e` | `LEVEL` | `L`, `M`, `Q`, `H` |
+    | `--style` | — | `STYLE` | `square`, `dot`, `round` |
+    | `--eye` | — | `EYE` | `square`, `circle`, `rounded` |
+    | `--color` | `-c` | `COLOR` | Foreground color (`#RRGGBB` or `r,g,b[,a]`) |
+    | `--bg` | `-b` | `COLOR` | Background color (`#RRGGBB` or `r,g,b[,a]`) |
+    | `--gradient-start` | — | `COLOR` | Gradient start color (must be paired with `--gradient-end`) |
+    | `--gradient-end` | — | `COLOR` | Gradient end color (must be paired with `--gradient-start`) |
+    | `--gradient-type` | — | `TYPE` | `vertical` (default), `horizontal`, `diagonal`, `inverse_diagonal`, `radial` |
+    | `--merge` | — | `PATH` | Path to a raster logo image to merge into the center |
+    | `--merge-percentage` | — | `FLOAT` | Logo coverage fraction in `0.01..=0.50` (default `0.2`, requires `--merge`) |
+  </Tab>
 
-## Exit codes
+  <Tab title="Go">
+    `laravelqr.RegisterCommands(r, gen...)` (called automatically by `laravelqr.Package()`) registers `GenerateCommand` (`qrcode:generate`). You can also construct it directly with `laravelqr.Command(gen)`.
 
-| Code | Meaning                                                                                     |
-| ---- | ------------------------------------------------------------------------------------------- |
-| `0`  | QR code generated successfully                                                              |
-| `1`  | Validation error (invalid size, color format, error correction level) or file write failure |
+    - **Required positional argument**: `PAYLOAD` — text or URI payload to encode.
+    - **Output behavior**: Writes to `--output` via `SaveToFile`; when `--output` is omitted, prints raw SVG/EPS text or a `data:` URI for binary raster formats.
 
-Scripts can check `$?` immediately after the command to detect and handle failures:
+    ### Usage examples
 
-```bash
-php artisan qr:generate "https://example.com" --output=public/qr.svg
+    ```bash
+    # Output SVG to stdout
+    go run . qrcode:generate "https://linkx.tr" --size 240 --color "#1e40af"
 
-if [ $? -ne 0 ]; then
-  echo "QR code generation failed" >&2
-  exit 1
-fi
-```
+    # Save a styled PNG with gradient and centered logo
+    go run . qrcode:generate "https://linkx.tr" \
+      --format png \
+      --size 320 \
+      --margin 2 \
+      --error-correction H \
+      --style dot \
+      --eye rounded \
+      --color "#1e40af" \
+      --bg "#ffffff" \
+      --gradient-start "#0f5c54" \
+      --gradient-end "#38bdf8" \
+      --gradient-type diagonal \
+      --merge logo.png \
+      --merge-percentage 0.25 \
+      --output qr.png
+    ```
 
-## Naming conventions
+    ### All available options
 
-<Warning>
-  The CLI flags use **camelCase** (e.g. `--errorCorrection`,
-  `--backgroundColor`) while the `config/qrcode.php` keys use **snake_case**
-  (e.g. `error_correction`, `background_color`). When translating your config
-  values to CLI flags, remember to convert the case.
-</Warning>
-
-| `config/qrcode.php` key | CLI flag                   |
-| ----------------------- | -------------------------- |
-| `error_correction`      | `--errorCorrection` / `-E` |
-| `background_color`      | `--backgroundColor` / `-B` |
-| `format`                | `--format` / `-F`          |
-| `size`                  | `--size` / `-S`            |
-| `margin`                | `--margin` / `-M`          |
-| `color`                 | `--color` / `-C`           |
+    | Flag | Value | Description |
+    |---|---|---|
+    | `--output` | `path` | Optional file path to save the generated QR code |
+    | `--format` | `format` | `svg`, `png`, `eps`, `webp`, `jpeg`, `bmp` |
+    | `--size` | `int` | Output pixel size |
+    | `--margin` | `int` | Quiet-zone margin in modules |
+    | `--error-correction` | `level` | `L`, `M`, `Q`, `H` |
+    | `--style` | `style` | Data module style (`square`, `dot`, `round`) |
+    | `--eye` | `eye` | Corner eye style (`square`, `circle`, `rounded`) |
+    | `--color` | `color` | Foreground color as hex (`#RRGGBB`) or CSV (`r,g,b[,a]`) |
+    | `--bg` | `color` | Background color as hex (`#RRGGBB`) or CSV (`r,g,b[,a]`) |
+    | `--gradient-start` | `color` | Gradient start color (must be paired with `--gradient-end`) |
+    | `--gradient-end` | `color` | Gradient end color (must be paired with `--gradient-start`) |
+    | `--gradient-type` | `type` | `vertical` (default), `horizontal`, `diagonal`, `inverse_diagonal`, `radial` |
+    | `--merge` | `path` | Path to a raster logo image to merge into the center |
+    | `--merge-percentage` | `float` | Fraction of QR code covered by the logo (`0.01..0.50`, default `0.2`, requires `--merge`) |
+  </Tab>
+</Tabs>

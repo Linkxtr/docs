@@ -1,394 +1,532 @@
 ---
-title: "Generate QR Codes with the Laravel QrCode Facade API"
-sidebarTitle: "QrCode Facade"
-description: "Use the QrCode facade's fluent, immutable builder API to generate, style, and export QR codes anywhere in your Laravel application."
+title: "Generator, Facade, HTTP & Caching"
+sidebarTitle: "Generator & Facade"
+description: "Use the immutable QR Code generator and facade across PHP, Rust, and Go — covering container DI, file saving, HTTP ETag/304 responses, and two-tier caching."
 ---
 
-The `QrCode` facade is the primary way to generate QR codes in PHP code — controllers, jobs, service classes, and Artisan commands. It exposes a fluent builder so you can chain options before calling `generate()`, and every call inherits the global defaults you set in `config/qrcode.php`.
+The **QR Code Generator** (exposed via the `QrCode` facade in PHP, `QrCode` / `Inject<QrCode>` in Rust, and `*qrcode.Generator` / `laravelqr.From(ctx)` in Go) is the primary programmatic API across controllers, route handlers, jobs, and services. Every builder setter returns a **cloned** instance so shared container singletons never leak per-request state.
 
-## Import the facade
-
-Add the facade import at the top of any file that generates QR codes:
-
-```php
-use Linkxtr\QrCode\Facades\QrCode;
-```
-
-## Basic generation
-
-`generate()` accepts a string payload and returns a `QrCodeResult` object. `QrCodeResult` implements `Stringable`, so you can cast it directly to a string to get the raw SVG markup (or binary data for PNG/WebP).
-
-```php
-// Returns a QrCodeResult (Stringable)
-$result = QrCode::generate('https://example.com');
-
-// Cast to string to get the SVG markup
-$svg = (string) $result;
-```
-
-### Save to a file
-
-Pass a second argument — an absolute file path — to write the output directly to disk. The directory must already exist and be writable.
-
-```php
-QrCode::generate(
-    'https://example.com',
-    storage_path('app/qrcodes/example.svg')
-);
-```
-
-<Warning>
-  `generate()` throws `CannotWriteFileException` if the target directory does
-  not exist or the process lacks write permission. Create the directory first or
-  catch the exception explicitly.
-</Warning>
-
-## Fluent builder chaining
-
-Every method on the `QrCode` facade returns a new immutable instance, so you can chain calls freely without mutating global state.
-
-```php
-$qrCode = QrCode::size(300)
-    ->format('png')
-    ->color(255, 0, 0)          // red foreground
-    ->backgroundColor(255, 255, 255)
-    ->margin(2)
-    ->errorCorrection('H')
-    ->generate('https://example.com');
-```
-
-<Tip>
-  Because the builder is immutable, you can create a "base" generator once and reuse it for different payloads without side effects:
-
-```php
-$base = QrCode::size(400)->format('png')->color(0, 102, 204);
-
-$qr1 = $base->generate('https://example.com');
-$qr2 = $base->generate('https://laravel.com');
-```
-
-</Tip>
-
-## Builder method reference
-
-<ParamField path="size" type="int">
-  Width and height of the QR code in pixels. The config default is `400`.
-</ParamField>
-
-<ParamField path="format" type="string">
-  Output format: `svg`, `png`, `webp`, or `eps`. The config default is `svg`.
-  PNG and WebP require `ext-imagick` or `ext-gd`. EPS requires no extensions.
-</ParamField>
-
-<ParamField path="color" type="int, int, int, int|null">
-  Foreground color. In RGB mode (default): `color(red, green, blue, alpha?)`
-  where each channel is `0–255` and alpha is `0–100`. In CMYK mode: `color(cyan,
-  magenta, yellow, black)` on a `0–100` scale.
-</ParamField>
-
-<ParamField path="backgroundColor" type="int, int, int, int|null">
-  Background color. Accepts the same arguments as `color()`.
-</ParamField>
-
-<ParamField path="margin" type="int">
-  Quiet-zone margin around the QR code. The config default is `4`.
-</ParamField>
-
-<ParamField path="errorCorrection" type="string">
-  Error correction level: `L` (7 %), `M` (15 %), `Q` (25 %), or `H` (30 %). The
-  config default is `M`.
-</ParamField>
-
-<ParamField path="encoding" type="string">
-  Character encoding for the payload, e.g. `UTF-8`. The config default is
-  `UTF-8`.
-</ParamField>
-
-<ParamField path="style" type="string">
-  Module (dot) shape: `square`, `dot`, or `round`.
-</ParamField>
-
-<ParamField path="eye" type="string">
-  Finder-pattern eye style: `square`, `circle`, or `pointy`.
-</ParamField>
-
-<ParamField path="internalEye" type="string">
-  Inner eye style for composite eye patterns: `square`, `circle`, or `pointy`.
-</ParamField>
-
-<ParamField path="gradient" type="array, array, string">
-  Gradient fill across the QR code modules. Pass start and end colors as RGB
-  arrays and a direction: `vertical` or `horizontal`.
-</ParamField>
-
-<ParamField path="merge" type="string, float">
-  Overlay an image (e.g. a logo) at the center. Pass a file path and an optional
-  size percentage (default `0.2` = 20 %). Supported for SVG, PNG, and WebP —
-  **not** EPS.
-</ParamField>
-
-<ParamField path="mergeString" type="string, float">
-  Overlay an image passed as raw binary string content instead of a file path.
-  Accepts the image content and an optional size percentage (default `0.2` = 20
-  %). Use this when the image is already loaded into memory rather than stored
-  on disk.
-</ParamField>
-
-<ParamField path="cmyk" type="void">
-  Switch the color model to CMYK. Use `0–100` integer values for each channel.
-</ParamField>
-
-<ParamField path="rgb" type="void">
-  Switch the color model back to RGB (the default). Use `0–255` integer values
-  per channel.
-</ParamField>
-
-<ParamField path="gray" type="int, int|null">
-  Set a grayscale palette. `0` is black, `100` is white. Optionally pass a
-  second value for the background gray level.
-</ParamField>
-
-## Output formats
-
-<CodeGroup>
-
-```php SVG (default)
-$svg = (string) QrCode::generate('https://example.com');
-// $svg contains raw <svg>…</svg> markup
-```
-
-```php PNG
-$png = (string) QrCode::format('png')->generate('https://example.com');
-// $png contains raw PNG binary data
-```
-
-```php WebP
-$webp = (string) QrCode::format('webp')->generate('https://example.com');
-// $webp contains raw WebP binary data
-```
-
-```php EPS
-$eps = (string) QrCode::format('eps')->generate('https://example.com');
-// $eps contains Encapsulated PostScript text
-```
-
-</CodeGroup>
-
-## Using the facade in Blade templates
-
-`QrCodeResult` is `Stringable` and its string value contains raw SVG markup (or binary data). Use the **unescaped** output directive `{!! !!}` so Laravel does not HTML-encode the angle brackets:
-
-```blade
-{{-- ✅ Correct — renders the SVG inline --}}
-{!! QrCode::generate('https://example.com') !!}
-
-{{-- ❌ Wrong — HTML-encodes < and > so the browser shows raw text --}}
-{{ QrCode::generate('https://example.com') }}
-```
-
-<Note>
-  For Blade templates, prefer the `<x-qr-code>` component instead — it handles escaping, accessibility attributes, and PNG/WebP base64 embedding automatically. See [Blade Component](/usage/blade-component).
-</Note>
-
-## Returning a QR code from a controller
-
-`QrCodeResult` implements Laravel's `Responsable` interface. You can return the result object directly from any controller method, and Laravel automatically invokes `toResponse()` to return an HTTP 200 response with the correct `Content-Type` header (such as `image/svg+xml` or `image/png`).
+## Import & container injection
 
 <Tabs>
-  <Tab title="Automatic Responsable">
+  <Tab title="PHP">
+    Import the `QrCode` facade or type-hint `Linkxtr\QrCode\Generator` via Laravel's service container:
+
     ```php
     use Linkxtr\QrCode\Facades\QrCode;
-    use Linkxtr\QrCode\Support\QrCodeResult;
+    use Linkxtr\QrCode\Generator;
 
-    public function show(): QrCodeResult
-    {
-        // Returns HTTP 200 with automatic Content-Type: image/svg+xml
-        return QrCode::size(300)->generate('https://example.com');
+    // Option 1: Facade (reads config/qrcode.php defaults)
+    $svg = QrCode::generate('https://linkx.tr');
+
+    // Option 2: Constructor / method DI (also reads config/qrcode.php defaults)
+    public function __construct(private Generator $qrCode) {}
+    ```
+
+    <Note>
+      Config defaults apply when you use the `QrCode` facade, `<x-qr-code>` Blade component, or resolve `Linkxtr\QrCode\Generator` from the container. Calling `new Generator()` directly uses hardcoded defaults unless you pass a config array.
+    </Note>
+  </Tab>
+
+  <Tab title="Rust">
+    `QrCodeServiceProvider` populates `QrCodeConfig` from `QRCODE_*` `.env` variables and registers a singleton `QrCode` instance resolvable via `Inject<QrCode>` — or construct one directly with `QrCode::new()`, `QrCode::with_size()`, `QrCode::with_format()`, or `QrCode::from_config()`:
+
+    ```rust
+    use laravel::container::Inject;
+    use linkxtr_qrcode::prelude::*;
+
+    // In Laravel for Rust handlers & services
+    async fn invoice_qr(qr: Inject<QrCode>) -> laravel::Result<QrCodeResult> {
+        // Clones the singleton config for this request only — never mutates shared state
+        let result = qr
+            .size(280)
+            .format(Format::Png)
+            .generate("https://linkx.tr/invoices/1001")
+            .map_err(anyhow::Error::from)?;
+
+        Ok(result)
+    }
+
+    // Standalone (no laravel-rust required with --no-default-features)
+    let quick_svg = QrCode::quick("https://linkx.tr")?;
+    let custom = QrCode::with_size(300).format(Format::Png).generate("https://linkx.tr")?;
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    `laravelqr.Package()` loads `QRCODE_*` environment variables and registers `*qrcode.Generator` on the container, retrievable with `laravelqr.From(ctx)` — or instantiate directly with `qrcode.New()`, `qrcode.WithSize()`, `qrcode.WithFormat()`, or `qrcode.FromConfig()`:
+
+    ```go
+    import (
+    	"go.laravel.com/web"
+
+    	qrcode "github.com/Linkxtr/laravel-qrcode-go"
+    	"github.com/Linkxtr/laravel-qrcode-go/laravelqr"
+    )
+
+    // In Laravel for Go route handlers
+    func qrHandler(r *web.Request) *web.Response {
+    	// Retrieve the container-registered *qrcode.Generator
+    	gen := laravelqr.From(r)
+
+    	// Clones config for this request — safe across concurrent goroutines
+    	res, err := gen.Size(280).Format(qrcode.FormatPNG).Generate("https://linkx.tr")
+    	if err != nil {
+    		return web.Fail(err)
+    	}
+    	return laravelqr.Response(res)
+    }
+
+    // Standalone Go
+    svg, err := qrcode.Quick("https://linkx.tr")
+    res, err := qrcode.WithSize(300).Format(qrcode.FormatPNG).Generate("https://linkx.tr")
+    ```
+  </Tab>
+</Tabs>
+
+## Basic generation & saving to file
+
+<Tabs>
+  <Tab title="PHP">
+    `generate()` accepts a string payload and returns a `QrCodeResult` (`Stringable`, `Htmlable`, `Responsable`). Pass an optional second argument to write directly to disk.
+
+    ```php
+    use Linkxtr\QrCode\Facades\QrCode;
+
+    // Returns a QrCodeResult (Stringable)
+    $result = QrCode::generate('https://linkx.tr');
+    $svg = (string) $result;
+
+    // Save directly to disk (directory must already exist and be writable)
+    QrCode::generate(
+        'https://linkx.tr',
+        storage_path('app/qrcodes/example.svg')
+    );
+    ```
+
+    <Warning>
+      `generate()` throws `CannotWriteFileException` if the target directory does not exist or lacks write permission.
+    </Warning>
+
+    To output inline SVG in a Blade template via the facade, use unescaped tags (`{!! !!}`), or prefer `<x-qr-code>`:
+
+    ```blade
+    {!! QrCode::generate('https://linkx.tr') !!}
+    ```
+  </Tab>
+
+  <Tab title="Rust">
+    `.generate()` returns `Result<QrCodeResult, QrCodeError>`. `QrCodeResult` exposes `as_bytes()`, `as_str()`, `to_html()`, `to_data_uri()`, `etag()`, `mime_type()`, `is_svg()`, and `save_to_file()`.
+
+    ```rust
+    use linkxtr_qrcode::prelude::*;
+
+    let res = QrCode::with_size(300)
+        .format(Format::Png)
+        .generate("https://linkx.tr")?;
+
+    let bytes: &[u8] = res.as_bytes();
+    let data_uri: String = res.to_data_uri();
+    let etag: String = res.etag();
+
+    res.save_to_file("public/qr.png")?;
+
+    // Or generate and save in one call
+    QrCode::with_size(300).generate_to_file("https://linkx.tr", "public/qr.svg")?;
+    ```
+
+    <Warning>
+      `save_to_file()` returns `QrCodeError::CannotWriteFile` if the parent directory does not exist or is not writable.
+    </Warning>
+  </Tab>
+
+  <Tab title="Go">
+    `.Generate()` returns `(*qrcode.Result, error)`. `*qrcode.Result` exposes `Bytes()`, `String()`, `Format()`, `MimeType()`, `IsSVG()`, `ToHTML()`, `ToTemplateHTML()`, `ToDataURI()`, `ETag()`, `SaveToFile()`, and `ServeHTTP()`.
+
+    ```go
+    res, err := qrcode.WithSize(300).
+    	Format(qrcode.FormatPNG).
+    	Generate("https://linkx.tr")
+    if err != nil {
+    	log.Fatal(err)
+    }
+
+    rawBytes := res.Bytes()
+    dataURI := res.ToDataURI()
+    etag := res.ETag()
+
+    if err := res.SaveToFile("public/qr.png"); err != nil {
+    	log.Fatal(err)
+    }
+
+    // Or generate and save in one call
+    _, err = qrcode.WithSize(300).GenerateToFile("https://linkx.tr", "public/qr.svg")
+    ```
+
+    <Warning>
+      `SaveToFile()` returns `qrcode.ErrCannotWriteFile` if the parent directory does not exist or is not writable.
+    </Warning>
+  </Tab>
+</Tabs>
+
+## Immutable builder chaining
+
+Every setter returns a cloned generator, so you can define a shared base configuration and derive per-request variations safely:
+
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    $base = QrCode::size(400)->format('png')->color(0, 102, 204);
+
+    $qr1 = $base->generate('https://linkx.tr');
+    $qr2 = $base->margin(2)->errorCorrection('H')->generate('https://laravel.com');
+    ```
+  </Tab>
+
+  <Tab title="Rust">
+    ```rust
+    let base = QrCode::with_size(400)
+        .format(Format::Png)
+        .color(Rgb::new(0, 102, 204));
+
+    let qr1 = base.generate("https://linkx.tr")?;
+    let qr2 = base
+        .margin(2)
+        .error_correction(ErrorCorrectionLevel::High)
+        .generate("https://laravel.com")?;
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    ```go
+    base := qrcode.WithSize(400).
+    	Format(qrcode.FormatPNG).
+    	Color(qrcode.NewRGB(0, 102, 204))
+
+    qr1, err := base.Generate("https://linkx.tr")
+    qr2, err := base.Margin(2).
+    	ErrorCorrection(qrcode.ErrorHigh).
+    	Generate("https://laravel.com")
+    ```
+  </Tab>
+</Tabs>
+
+## HTTP responses, `ETag` & `304 Not Modified`
+
+<Tabs>
+  <Tab title="PHP">
+    `QrCodeResult` implements Laravel's `Responsable` interface. Returning it directly from a controller sends HTTP `200 OK` with the matching `Content-Type` header.
+
+    <CodeGroup>
+      ```php Automatic Responsable
+      use Linkxtr\QrCode\Facades\QrCode;
+      use Linkxtr\QrCode\Support\QrCodeResult;
+
+      public function show(): QrCodeResult
+      {
+          // Returns HTTP 200 with automatic Content-Type: image/svg+xml
+          return QrCode::size(300)->generate('https://linkx.tr');
+      }
+      ```
+
+      ```php Custom headers & HTTP caching
+      use Illuminate\Http\Request;
+      use Illuminate\Http\Response;
+      use Linkxtr\QrCode\Facades\QrCode;
+
+      public function show(Request $request): Response
+      {
+          $result = QrCode::size(300)->generate('https://linkx.tr');
+
+          $response = $result->toResponse($request);
+          $response->setEtag(md5((string) $result));
+          $response->header('Cache-Control', 'public, max-age=86400, immutable');
+          $response->isNotModified($request);
+
+          return $response;
+      }
+      ```
+
+      ```php File download
+      use Illuminate\Http\Response;
+      use Linkxtr\QrCode\Facades\QrCode;
+
+      public function download(): Response
+      {
+          $path = storage_path('app/qrcodes/qr.png');
+
+          QrCode::size(400)
+              ->format('png')
+              ->generate('https://linkx.tr', $path);
+
+          return response()->download($path, 'qrcode.png');
+      }
+      ```
+    </CodeGroup>
+  </Tab>
+
+  <Tab title="Rust">
+    `QrCodeResult` implements `laravel::http::IntoResponse`. Returning `QrCodeResult` from any route handler sends HTTP **`200 OK`** with:
+
+    | Header | Value |
+    |---|---|
+    | `Content-Type` | Matches `result.mime_type()` (`image/svg+xml`, `image/png`, `application/postscript`, `image/webp`, `image/jpeg`, `image/bmp`) |
+    | `ETag` | Strong quoted SHA-256 hex digest of the output bytes (`result.etag()`) |
+    | `Cache-Control` | `private, max-age=86400` |
+
+    ```rust
+    use laravel::container::Inject;
+    use linkxtr_qrcode::prelude::*;
+
+    async fn show_qr(qr: Inject<QrCode>) -> laravel::Result<QrCodeResult> {
+        let result = qr
+            .size(300)
+            .format(Format::Png)
+            .generate("https://linkx.tr")
+            .map_err(anyhow::Error::from)?;
+
+        Ok(result)
     }
     ```
   </Tab>
-  <Tab title="Custom headers & HTTP caching">
-    ```php
-    use Illuminate\Http\Request;
-    use Illuminate\Http\Response;
-    use Linkxtr\QrCode\Facades\QrCode;
 
-    public function show(Request $request): Response
-    {
-        $result = QrCode::size(300)->generate('https://example.com');
+  <Tab title="Go">
+    Both `*qrcode.Result.ServeHTTP` (for `net/http`) and `laravelqr.Response(res)` / `laravelqr.Handler(gen, payloadFn)` (for `go.laravel.com`) emit:
 
-        $response = $result->toResponse($request);
-        $response->setEtag(md5((string) $result));
-        $response->header('Cache-Control', 'public, max-age=86400, immutable');
-        $response->isNotModified($request);
+    | Header / Behavior | Value |
+    |---|---|
+    | `Content-Type` | `res.MimeType()` (`image/svg+xml`, `image/png`, etc.) |
+    | `ETag` | Strong quoted SHA-256 hex digest (`res.ETag()`) |
+    | `Cache-Control` | `private, max-age=86400` |
+    | `If-None-Match` | Returns **`304 Not Modified`** with an empty body when ETag matches (handles weak `W/` tags, comma-separated lists, and `*`) |
 
-        return $response;
-    }
-    ```
-  </Tab>
-  <Tab title="File download">
-    ```php
-    use Illuminate\Http\Response;
-    use Linkxtr\QrCode\Facades\QrCode;
+    <CodeGroup>
+      ```go laravelqr.Handler
+      route.Get("/qr/{slug}", laravelqr.Handler(
+          qrcode.New().Size(300).Format(qrcode.FormatPNG).Cache(time.Hour),
+          func(r *web.Request) (string, error) {
+              return "https://linkx.tr/" + r.Param("slug"), nil
+          },
+      ))
+      ```
 
-    public function download(): Response
-    {
-        $path = storage_path('app/qrcodes/qr.png');
+      ```go laravelqr.Response
+      route.Get("/qr", func(r *web.Request) *web.Response {
+          res, err := laravelqr.From(r).Size(300).Generate("https://linkx.tr")
+          if err != nil {
+              return web.Fail(err)
+          }
+          return laravelqr.Response(res)
+      })
+      ```
 
-        QrCode::size(400)
-            ->format('png')
-            ->generate('https://example.com', $path);
-
-        return response()->download($path, 'qrcode.png');
-    }
-    ```
+      ```go net/http (Result.ServeHTTP)
+      http.HandleFunc("/qr", func(w http.ResponseWriter, r *http.Request) {
+          res, err := qrcode.WithSize(300).Generate("https://linkx.tr")
+          if err != nil {
+              http.Error(w, err.Error(), http.StatusBadRequest)
+              return
+          }
+          res.ServeHTTP(w, r)
+      })
+      ```
+    </CodeGroup>
   </Tab>
 </Tabs>
 
 ## Caching generated QR codes
 
-Rendering complex vector or raster QR codes with high error correction and merged logos consumes CPU cycles. The `cache()` method caches generated output in your application's cache store, avoiding redundant rendering for identical requests.
+Cache keys are generated deterministically from the payload and the full generator configuration (size, margin, format, style, eyes, colors, gradients, and merge logo). Changing any option automatically produces a distinct cache key.
 
-```php
-use Carbon\Carbon;
-use DateInterval;
-use Linkxtr\QrCode\Facades\QrCode;
+<Tabs>
+  <Tab title="PHP">
+    Use `cache()` to cache rendered QR codes in Laravel's configured cache store, or `withoutCache()` to bypass global caching:
 
-// Cache for 3600 seconds (1 hour)
-QrCode::cache(3600)->generate('https://example.com');
+    ```php
+    use Carbon\Carbon;
+    use DateInterval;
+    use Linkxtr\QrCode\Facades\QrCode;
 
-// Cache with a Carbon DateTime instance (e.g., until midnight)
-QrCode::cache(Carbon::tomorrow())->generate('https://example.com');
+    // Cache for 3600 seconds (1 hour)
+    QrCode::cache(3600)->generate('https://linkx.tr');
 
-// Cache with DateInterval (e.g., 2 hours)
-QrCode::cache(new DateInterval('PT2H'))->generate('https://example.com');
+    // Cache with a Carbon DateTime instance (e.g., until midnight)
+    QrCode::cache(Carbon::tomorrow())->generate('https://linkx.tr');
 
-// Explicitly bypass cache for one-time tokens or dynamic OTPs
-QrCode::withoutCache()->generate('https://example.com');
-```
+    // Cache with DateInterval (e.g., 2 hours)
+    QrCode::cache(new DateInterval('PT2H'))->generate('https://linkx.tr');
 
-<Tip>
-  Cache keys are generated deterministically from the payload and serialized generator configuration. If you change any parameter (such as size, color, or error correction), the package automatically generates and caches a new QR code.
-</Tip>
+    // Explicitly bypass cache for one-time tokens or dynamic OTPs
+    QrCode::withoutCache()->generate('https://linkx.tr');
+    ```
+  </Tab>
 
-## Styled QR code examples
+  <Tab title="Rust">
+    `linkxtr-qrcode` provides two caching layers keyed by `QrCodeCache::cache_key(config, payload)`:
 
-<CodeGroup>
+    1. **Synchronous in-memory TTL cache (`QrCodeCache::global()`)**: Used automatically by `.generate()` and `.generate_data()` when `cache_enabled` is `true` (default TTL when `cache_ttl` is `None`: `86,400`s).
+    2. **Async `laravel::cache` (`generate_cached()` / `generate_data_cached()`)**: Persists to your configured Laravel cache store (or a named store via `.cache_store(name)` / `QRCODE_CACHE_STORE`; default TTL when unset: `3,600`s).
 
-```php Brand colors
-QrCode::size(300)
-    ->color(58, 94, 255)           // blue modules
-    ->backgroundColor(255, 255, 255)
-    ->style('dot')
-    ->eye('circle')
-    ->generate('https://example.com');
-```
+    ```rust
+    use std::time::Duration;
+    use laravel::container::Inject;
+    use linkxtr_qrcode::prelude::*;
 
-```php Gradient
-QrCode::size(300)
-    ->gradient([0, 0, 255], [255, 0, 0], 'vertical')
-    ->generate('https://example.com');
-```
+    // 1. In-memory TTL cache
+    let cached = QrCode::with_size(300)
+        .cache(Duration::from_secs(3600))
+        .generate("https://linkx.tr")?;
 
-```php Logo overlay (PNG)
-QrCode::size(400)
-    ->format('png')
-    ->errorCorrection('H')         // use H when merging a logo
-    ->merge(public_path('logo.png'), 0.3)
-    ->generate('https://example.com');
-```
+    // Bypass cache even if QRCODE_CACHE_ENABLED=true in .env
+    let fresh = QrCode::with_size(300)
+        .without_cache()
+        .generate("https://linkx.tr")?;
 
-```php CMYK print output (EPS)
-QrCode::size(400)
-    ->format('eps')
-    ->cmyk()
-    ->color(100, 50, 0, 10)        // cyan, magenta, yellow, black
-    ->backgroundColor(0, 0, 0, 0)
-    ->generate('https://example.com');
-```
+    // 2. Async laravel::cache store
+    async fn cached_qr(qr: Inject<QrCode>) -> Result<QrCodeResult, QrCodeError> {
+        qr.size(300)
+            .cache(Duration::from_secs(3600))
+            .cache_store("redis") // Optional; falls back to QRCODE_CACHE_STORE or default store
+            .generate_cached("https://linkx.tr")
+            .await
+    }
 
-</CodeGroup>
+    async fn cached_wifi_qr(qr: Inject<QrCode>) -> Result<QrCodeResult, QrCodeError> {
+        let wifi = WiFi::new("OfficeNet")?.encryption("WPA2")?.password("s3cr3t")?;
+        qr.size(300)
+            .cache(Duration::from_secs(3600))
+            .generate_data_cached(&wifi)
+            .await
+    }
+    ```
+  </Tab>
 
-## Config-driven defaults
+  <Tab title="Go">
+    `laravel-qrcode-go` provides two caching layers sharing `gen.CacheKey(payload)` (`qrcode_v1_<sha256>`):
 
-When you resolve the `QrCode` facade, the package automatically reads `config/qrcode.php` and uses those values as defaults. Any method you chain overrides only that specific option for the current chain.
+    1. **In-memory TTL cache (`qrcode.GlobalCache()`)**: Used by `gen.Generate()` / `gen.GenerateData()` when `.Cache(ttl)` or `QRCODE_CACHE_ENABLED=true` is active (default TTL when `CacheTTL` is `nil`: `24h`).
+    2. **Laravel Cache backend (`laravelqr.GenerateCached` / `laravelqr.GenerateDataCached`)**: Persists to `go.laravel.com/cache` (default store or named store via `.CacheStore(name)` / `QRCODE_CACHE_STORE`; default TTL when `CacheTTL` is `nil`: `1h`).
 
-```php
-// config/qrcode.php sets size=400, format=svg, margin=4, error_correction=M
-// The chain below only overrides color — everything else comes from config
-QrCode::color(0, 102, 204)->generate('https://example.com');
-```
+    ```go
+    // 1. In-memory TTL cache
+    cached, err := qrcode.WithSize(300).
+    	Cache(10 * time.Minute).
+    	Generate("https://linkx.tr")
 
-Publish the config file to customise the global defaults:
+    // Bypass caching even if QRCODE_CACHE_ENABLED=true
+    fresh, err := gen.WithoutCache().Generate("https://linkx.tr")
 
-```bash
-php artisan vendor:publish --tag=qrcode-config
-```
+    // 2. go.laravel.com/cache backend
+    cacheGen := laravelqr.From(ctx).
+    	Size(300).
+    	Cache(time.Hour).
+    	CacheStore("redis") // Optional; omits to use the default cache store
 
-<Note>
-  Config defaults apply when you use the facade, the Blade component, or resolve
-  `Linkxtr\QrCode\Generator` from the service container. If you instantiate `new
-  Generator()` directly, you get hardcoded package defaults unless you pass the
-  config array yourself.
-</Note>
+    res, err := laravelqr.GenerateCached(ctx, cacheGen, "https://linkx.tr")
 
-## Built-in data-type helpers
+    wifi := qrcode.NewWiFi("OfficeNet").Encryption("WPA2").Password("secret")
+    wifiRes, err := laravelqr.GenerateDataCached(ctx, cacheGen, wifi)
+    ```
+  </Tab>
+</Tabs>
 
-The facade includes helpers for common structured payloads. Each returns a `QrCodeResult` just like `generate()`.
+## Builder method reference
+
+<Tabs>
+  <Tab title="PHP">
+    <ParamField path="size" type="int">
+      Width and height of the QR code in pixels. Config default is `400`.
+    </ParamField>
+    <ParamField path="format" type="string|Format">
+      Output format: `svg`, `png`, `webp`, or `eps`. Config default is `svg`.
+    </ParamField>
+    <ParamField path="color" type="int, int, int, int|null">
+      Foreground color. RGB (`0–255`, alpha `0–100`) or CMYK (`0–100`).
+    </ParamField>
+    <ParamField path="backgroundColor" type="int, int, int, int|null">
+      Background color. Accepts the same arguments as `color()`.
+    </ParamField>
+    <ParamField path="margin" type="int">
+      Quiet-zone margin around the QR code. Config default is `4`.
+    </ParamField>
+    <ParamField path="errorCorrection" type="string|ErrorCorrectionLevel">
+      Error correction level: `L` (7%), `M` (15%), `Q` (25%), or `H` (30%). Config default is `M`.
+    </ParamField>
+    <ParamField path="encoding" type="string">
+      Character encoding for the payload (e.g. `UTF-8`).
+    </ParamField>
+    <ParamField path="style" type="string|Style, ?float">
+      Module shape: `square`, `dot`, or `round`, with optional scale factor.
+    </ParamField>
+    <ParamField path="eye" type="string|EyeStyle">
+      Outer finder-pattern eye style: `square`, `circle`, or `pointy`.
+    </ParamField>
+    <ParamField path="internalEye" type="string|EyeStyle">
+      Inner finder-pattern eye style: `square`, `circle`, or `pointy`.
+    </ParamField>
+    <ParamField path="eyeColor" type="int, string|array, string|array|null">
+      Per-eye color override (`0..2`, inner color first, optional outer color second).
+    </ParamField>
+    <ParamField path="gradient" type="string|array, string|array, string|GradientType">
+      Two-stop gradient (`vertical`, `horizontal`, `diagonal`, `inverse_diagonal`, `radial`).
+    </ParamField>
+    <ParamField path="merge" type="string, float">
+      Overlay a centered logo from a file path (default fraction `0.2`).
+    </ParamField>
+    <ParamField path="mergeString" type="string, float">
+      Overlay a centered logo from raw binary string bytes (default fraction `0.2`).
+    </ParamField>
+    <ParamField path="cmyk / rgb / gray" type="methods">
+      Switch color models (`cmyk()`, `rgb()`, `gray($fg, $bg?)`).
+    </ParamField>
+  </Tab>
+
+  <Tab title="Rust">
+    | Method | Signature | Description |
+    |---|---|---|
+    | `size` | `size(&self, size: u32)` | Pixel width/height (`> 0`, default `200`) |
+    | `margin` | `margin(&self, margin: u32)` | Quiet-zone margin in modules (default `1`) |
+    | `format` | `format(&self, format: Format)` | `Svg`, `Png`, `Eps`, `Webp`, `Jpeg`, `Bmp` |
+    | `error_correction` | `error_correction(&self, level: ErrorCorrectionLevel)` | `Low`, `Medium`, `Quartile`, `High` (default `Low`) |
+    | `style` | `style(&self, style: Style, style_size: Option<f32>)` | `Square`, `Dot`, `Round` + scale `(0.0, 1.0]` |
+    | `eye` / `internal_eye` | `eye(&self, style: EyeStyle)` | `Square`, `Circle`, `Rounded` |
+    | `color` / `background_color` | `color(&self, color: impl Into<ColorValue>)` | `Rgb`, `Cmyk`, or `Gray` |
+    | `rgb` / `cmyk` / `gray` | `gray(&self, value: u8, background: Option<u8>)` | Switch color model |
+    | `gradient` | `gradient(&self, start: Rgb, end: Rgb, gradient_type: GradientType)` | 5 gradient geometries |
+    | `eye_color` | `eye_color(&self, eye_number: usize, outer: Rgb, inner: Option<Rgb>)` | Per-eye override (`0` top-left, `1` bottom-left, `2` top-right) |
+    | `merge` / `merge_bytes` | `merge(&self, path, pct)` / `merge_bytes(&self, Vec<u8>, pct)` | Centered raster logo (`0.01..=0.50`) |
+    | `cache` / `without_cache` / `cache_store` | `cache(&self, Duration)` | Configure in-memory & `laravel::cache` |
+    | `generate` / `generate_to_file` | `generate(&self, text)` | Synchronous generation & file output |
+    | `generate_cached` / `generate_data_cached` | `async fn(&self, ...)` | Async `laravel::cache` generation (`laravel` feature) |
+  </Tab>
+
+  <Tab title="Go">
+    | Method | Signature | Description |
+    |---|---|---|
+    | `Size` | `Size(size int) *Generator` | Pixel width/height (`> 0`, default `200`) |
+    | `Margin` | `Margin(margin int) *Generator` | Quiet-zone margin in modules (`>= 0`, default `1`) |
+    | `Format` | `Format(format Format) *Generator` | `FormatSVG`, `FormatPNG`, `FormatEPS`, `FormatWEBP`, `FormatJPEG`, `FormatBMP` |
+    | `ErrorCorrection` | `ErrorCorrection(level ErrorCorrectionLevel) *Generator` | `ErrorLow`, `ErrorMedium`, `ErrorQuartile`, `ErrorHigh` |
+    | `Style` | `Style(style Style, styleSize ...float64) *Generator` | `StyleSquare`, `StyleDot`, `StyleRound` + optional scale `(0.0, 1.0]` |
+    | `Eye` / `InternalEye` | `Eye(style EyeStyle) *Generator` | `EyeSquare`, `EyeCircle`, `EyeRounded` |
+    | `Color` / `BackgroundColor` | `Color(color ColorValue) *Generator` | `RGB`, `CMYK`, or `Gray` |
+    | `RGB` / `CMYK` / `Gray` | `Gray(fg uint8, bg ...uint8) *Generator` | Switch color model |
+    | `Gradient` | `Gradient(start, end RGB, gradientType GradientType) *Generator` | 5 gradient geometries |
+    | `EyeColor` | `EyeColor(eyeNumber int, outer RGB, inner ...RGB) *Generator` | Per-eye override (`0` top-left, `1` bottom-left, `2` top-right) |
+    | `Merge` / `MergeBytes` | `Merge(path string, pct float64)` / `MergeBytes(data []byte, pct float64)` | Centered raster logo (`0.01..0.50`) |
+    | `Cache` / `WithoutCache` / `CacheStore` | `Cache(ttl time.Duration)` | Configure in-memory & `go.laravel.com/cache` |
+    | `Generate` / `GenerateToFile` | `Generate(payload string) (*Result, error)` | Generate & save to disk |
+    | `GenerateData` | `GenerateData(dt DataType) (*Result, error)` | Generate from any `qrcode.DataType` |
+  </Tab>
+</Tabs>
+
+## Next steps
 
 <CardGroup cols={2}>
-  <Card title="BTC" icon="bitcoin-sign">
-    ```php
-    QrCode::BTC(
-        'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq',
-        0.001
-    );
-    ```
+  <Card title="Templates & Views" icon="code" href="/usage/blade-component">
+    Use Blade `<x-qr-code>`, MiniJinja `{{ qrcode(...) }}`, or Go `html/template`.
   </Card>
-  <Card title="Email" icon="envelope">
-    ```php
-    QrCode::Email(
-        'hello@example.com',
-        'Subject',
-        'Body text'
-    );
-    ```
-  </Card>
-  <Card title="WiFi" icon="wifi">
-    ```php
-    QrCode::WiFi([
-        'ssid'       => 'MyNetwork',
-        'encryption' => 'WPA2',
-        'password'   => 's3cr3t',
-    ]);
-    ```
-  </Card>
-  <Card title="vCard" icon="address-card">
-    ```php
-    QrCode::VCard([
-        'name'  => 'Jane Doe',
-        'email' => 'jane@example.com',
-        'phone' => '+1234567890',
-        'url'   => 'https://example.com',
-    ]);
-    ```
-  </Card>
-  <Card title="Geo" icon="location-dot">
-    ```php
-    QrCode::Geo(37.7749, -122.4194);
-    ```
-  </Card>
-  <Card title="SMS" icon="message">
-    ```php
-    QrCode::SMS('+1234567890', 'Hello!');
-    ```
-  </Card>
-  <Card title="WhatsApp" icon="whatsapp">
-    ```php
-    QrCode::WhatsApp([
-        'number'  => '+1234567890',
-        'message' => 'Hi there!',
-    ]);
-    ```
+  <Card title="Data Types" icon="shapes" href="/data-types/overview">
+    Explore all 12 structured payload types across PHP, Rust, and Go.
   </Card>
 </CardGroup>

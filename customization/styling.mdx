@@ -1,39 +1,68 @@
 ---
-title: "QR Code Styling: Shapes, Size & Format"
+title: "Styling, Formats, Module Shapes & Eyes"
 sidebarTitle: "Styling"
-description: "Customize QR code module shapes, eye styles, composite inner eyes, output size, margin, format, and character encoding using the Laravel QR Code package."
+description: "Customize QR code output formats (svg, png, eps, webp, jpeg, bmp), module styles, eye styles, internalEye, size, margin, and error correction across PHP, Rust, and Go."
 ---
 
-The Laravel QR Code package gives you fine-grained control over the visual appearance of every QR code you generate. You can change the shape of individual data modules, the look of the three positional eyes, output dimensions, surrounding margin, file format, and text encoding — all through a fluent chainable API.
+Customize the visual geometry, output dimensions, quiet-zone margin, error correction level, and output format of every QR code through an immutable fluent builder API across **PHP**, **Rust**, and **Go**.
 
 ## Module Style
 
-The **module style** controls the shape of every small data block that makes up the body of the QR code. Pass a style string (or the `Style` enum) to `style()`.
+The **module style** controls the shape of every small data block in the QR code body (`square`, `dot`, or `round`), with an optional scale factor in `(0.0, 1.0]` for `dot` and `round` modules.
 
-| Value    | Description                      |
-| -------- | -------------------------------- |
-| `square` | Sharp-cornered squares (default) |
-| `dot`    | Circular dots                    |
-| `round`  | Rounded squares                  |
+| Style | PHP | Rust | Go | Description |
+|---|---|---|---|---|
+| `square` | `'square'` / `Style::SQUARE` | `Style::Square` | `qrcode.StyleSquare` | Sharp-cornered squares (default) |
+| `dot` | `'dot'` / `Style::DOT` | `Style::Dot` | `qrcode.StyleDot` | Circular dots |
+| `round` | `'round'` / `Style::ROUND` | `Style::Round` | `qrcode.StyleRound` | Rounded squares |
 
-```php
-use Linkxtr\QrCode\Facades\QrCode;
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    use Linkxtr\QrCode\Enums\Style;
+    use Linkxtr\QrCode\Facades\QrCode;
 
-// Circular dot modules
-QrCode::style('dot')->generate('https://example.com');
+    // Circular dot modules
+    QrCode::style('dot')->generate('https://linkx.tr');
 
-// Rounded-square modules
-QrCode::style('round')->generate('https://example.com');
+    // Rounded-square modules with custom scale factor
+    QrCode::style('round', 0.8)->generate('https://linkx.tr');
 
-// Explicit square (same as default)
-QrCode::style('square')->generate('https://example.com');
-```
+    // Using the Style enum
+    QrCode::style(Style::DOT)->generate('https://linkx.tr');
+    ```
+  </Tab>
 
-<Tip>
-  The `style()` method accepts both a plain string (e.g. `'dot'`) and the
-  `Linkxtr\QrCode\Enums\Style` enum case (e.g. `Style::DOT`). Both forms are
-  equivalent.
-</Tip>
+  <Tab title="Rust">
+    `style(style, style_size)` accepts an optional `Option<f32>` scale factor in `(0.0, 1.0]` (default `0.5`); values outside that range record `QrCodeError::InvalidStyleSize`.
+
+    ```rust
+    use linkxtr_qrcode::prelude::*;
+
+    let dot = QrCode::with_size(300)
+        .style(Style::Dot, Some(0.8))
+        .generate("https://linkx.tr")?;
+
+    let round = QrCode::with_size(300)
+        .style(Style::Round, None)
+        .generate("https://linkx.tr")?;
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    `Style(style, styleSize...)` accepts an optional variadic `float64` scale factor in `(0.0, 1.0]` (default `0.5`); invalid values record `qrcode.ErrInvalidStyleSize`.
+
+    ```go
+    dot, err := qrcode.WithSize(300).
+    	Style(qrcode.StyleDot, 0.8).
+    	Generate("https://linkx.tr")
+
+    round, err := qrcode.WithSize(300).
+    	Style(qrcode.StyleRound).
+    	Generate("https://linkx.tr")
+    ```
+  </Tab>
+</Tabs>
 
 <CardGroup cols={3}>
   <Frame caption="Square modules (default)">
@@ -47,23 +76,59 @@ QrCode::style('square')->generate('https://example.com');
   </Frame>
 </CardGroup>
 
-## Eye Style
+## Eye Style & `internalEye`
 
-The three large **positional squares** in the corners of every QR code are called eyes. Use `eye()` to set their outer shape.
+Customize the three 7x7 corner **finder eyes** with `eye()`, and optionally style the inner 3x3 marker independently with `internalEye()` / `internal_eye()` / `InternalEye()`.
 
-| Value    | Description                                 |
-| -------- | ------------------------------------------- |
-| `square` | Traditional sharp-cornered square (default) |
-| `circle` | Fully rounded circle                        |
-| `pointy` | Inward-pointed corners                      |
+| Shape | PHP | Rust | Go | Description |
+|---|---|---|---|---|
+| Square | `'square'` / `EyeStyle::SQUARE` | `EyeStyle::Square` | `qrcode.EyeSquare` | Traditional sharp-cornered square (default) |
+| Circle | `'circle'` / `EyeStyle::CIRCLE` | `EyeStyle::Circle` | `qrcode.EyeCircle` | Fully rounded circle |
+| Rounded / Pointy | `'pointy'` / `EyeStyle::POINTY` | `EyeStyle::Rounded` (`"pointy"` in `FromStr`) | `qrcode.EyeRounded` (`"pointy"` in `ParseEyeStyle`) | Rounded / inward-pointed corners |
 
-```php
-// Circle eyes with dot modules — a common modern look
-QrCode::style('dot')->eye('circle')->generate('https://example.com');
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    // Circle eyes with dot modules
+    QrCode::style('dot')->eye('circle')->generate('https://linkx.tr');
 
-// Pointy eyes with round modules
-QrCode::style('round')->eye('pointy')->generate('https://example.com');
-```
+    // Composite eyes: square outer frame, circle inner marker
+    QrCode::style('round')
+        ->eye('square')
+        ->internalEye('circle')
+        ->generate('https://linkx.tr');
+
+    // Circle outer, pointy inner
+    QrCode::style('dot')
+        ->eye('circle')
+        ->internalEye('pointy')
+        ->generate('https://linkx.tr');
+    ```
+  </Tab>
+
+  <Tab title="Rust">
+    ```rust
+    use linkxtr_qrcode::prelude::*;
+
+    // Circle outer eye with rounded inner marker
+    let qr = QrCode::with_size(300)
+        .style(Style::Dot, Some(0.8))
+        .eye(EyeStyle::Circle)
+        .internal_eye(EyeStyle::Rounded)
+        .generate("https://linkx.tr")?;
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    ```go
+    res, err := qrcode.WithSize(300).
+    	Style(qrcode.StyleDot, 0.8).
+    	Eye(qrcode.EyeRounded).
+    	InternalEye(qrcode.EyeCircle).
+    	Generate("https://linkx.tr")
+    ```
+  </Tab>
+</Tabs>
 
 <CardGroup cols={3}>
   <Frame caption="Square eyes (default)">
@@ -72,27 +137,10 @@ QrCode::style('round')->eye('pointy')->generate('https://example.com');
   <Frame caption="Circle eyes">
     <img src="/images/styling/eye-circle.svg" alt="Circle eyes QR code" />
   </Frame>
-  <Frame caption="Pointy eyes">
+  <Frame caption="Pointy / rounded eyes">
     <img src="/images/styling/eye-pointy.svg" alt="Pointy eyes QR code" />
   </Frame>
 </CardGroup>
-
-## Internal (Composite) Eye Style
-
-Each positional eye is made of two parts: an outer frame and an inner marker. By default both share the same style set by `eye()`. Call `internalEye()` to style the **inner marker** independently, giving you composite eyes.
-
-```php
-// Round outer eye, circle inner marker
-QrCode::style('round')->eye('square')->internalEye('circle')->generate('https://example.com');
-
-// Circle outer, pointy inner
-QrCode::style('dot')->eye('circle')->internalEye('pointy')->generate('https://example.com');
-```
-
-<Note>
-  `internalEye()` accepts the same values as `eye()`: `'square'`, `'circle'`,
-  and `'pointy'`.
-</Note>
 
 <CardGroup cols={2}>
   <Frame caption="Square outer with circle inner">
@@ -103,20 +151,49 @@ QrCode::style('dot')->eye('circle')->internalEye('pointy')->generate('https://ex
   </Frame>
 </CardGroup>
 
-## Size and Margin
+## Size, Margin & Error Correction
 
-Control the pixel dimensions and quiet zone around the code with `size()` and `margin()`.
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    // 300 × 300 px, 2-module quiet zone, High error correction
+    QrCode::size(300)
+        ->margin(2)
+        ->errorCorrection('H')
+        ->generate('https://linkx.tr');
+    ```
 
-```php
-// 300 × 300 px with a 2-module quiet zone
-QrCode::size(300)->margin(2)->generate('https://example.com');
+    - `size(int $size)` — width and height in pixels (default: `400`).
+    - `margin(int $margin)` — quiet-zone thickness in modules (default: `4`).
+    - `errorCorrection(string|ErrorCorrectionLevel)` — `'L'` (~7%), `'M'` (~15%, default), `'Q'` (~25%), `'H'` (~30%).
+  </Tab>
 
-// Larger code with more breathing room
-QrCode::size(500)->margin(6)->generate('https://example.com');
-```
+  <Tab title="Rust">
+    ```rust
+    use linkxtr_qrcode::prelude::*;
 
-- **`size(int $size)`** — Total width and height in pixels. Default: `400`.
-- **`margin(int $margin)`** — Quiet-zone thickness in modules. Default: `4`.
+    let qr = QrCode::new()
+        .size(320)                                     // Pixels (> 0, default: 200)
+        .margin(2)                                     // Quiet-zone modules (default: 1)
+        .error_correction(ErrorCorrectionLevel::High)  // Low (~7%), Medium (~15%), Quartile (~25%), High (~30%)
+        .generate("https://linkx.tr")?;
+    ```
+
+    Passing `0` to `.size(0)` records `QrCodeError::InvalidSize(0)`. Default `ErrorCorrectionLevel` is `Low`.
+  </Tab>
+
+  <Tab title="Go">
+    ```go
+    res, err := qrcode.New().
+    	Size(320).                         // Pixels (> 0, default: 200)
+    	Margin(2).                         // Quiet-zone modules (>= 0, default: 1)
+    	ErrorCorrection(qrcode.ErrorHigh). // ErrorLow, ErrorMedium, ErrorQuartile, ErrorHigh
+    	Generate("https://linkx.tr")
+    ```
+
+    Passing `size <= 0` records `qrcode.ErrInvalidSize`; passing `margin < 0` records `qrcode.ErrInvalidMargin`.
+  </Tab>
+</Tabs>
 
 <CardGroup cols={3}>
   <Frame caption="Margin 0 (no quiet zone)">
@@ -130,73 +207,101 @@ QrCode::size(500)->margin(6)->generate('https://example.com');
   </Frame>
 </CardGroup>
 
-## Output Format
+## Output Formats
 
-Use `format()` to choose the image format of the generated QR code.
+PHP supports `svg`, `png`, `webp`, and `eps`; Rust and Go additionally support `jpeg` and `bmp` natively with zero C or Imagick dependencies.
 
-| Value  | Extension | PHP extension required |
-| ------ | --------- | ---------------------- |
-| `svg`  | `.svg`    | None (default)         |
-| `png`  | `.png`    | `imagick` or `gd`      |
-| `webp` | `.webp`   | `imagick`              |
-| `eps`  | `.eps`    | None                   |
+| Format | MIME Type | PHP | Rust | Go |
+|---|---|---|---|---|
+| `svg` | `image/svg+xml` | `'svg'` (default) | `Format::Svg` (default) | `qrcode.FormatSVG` (default) |
+| `png` | `image/png` | `'png'` (`imagick`/`gd`) | `Format::Png` | `qrcode.FormatPNG` |
+| `eps` | `application/postscript` | `'eps'` | `Format::Eps` | `qrcode.FormatEPS` |
+| `webp` | `image/webp` | `'webp'` (`imagick`) | `Format::Webp` | `qrcode.FormatWEBP` |
+| `jpeg` | `image/jpeg` | — | `Format::Jpeg` (`"jpeg"`/`"jpg"`) | `qrcode.FormatJPEG` (`"jpeg"`/`"jpg"`) |
+| `bmp` | `image/bmp` | — | `Format::Bmp` | `qrcode.FormatBMP` |
 
-```php
-// SVG (default — no extra extensions needed)
-QrCode::format('svg')->generate('https://example.com');
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    // SVG (default — no extra extensions needed)
+    QrCode::format('svg')->generate('https://linkx.tr');
 
-// PNG raster image
-QrCode::format('png')->generate('https://example.com');
+    // PNG raster image
+    QrCode::format('png')->generate('https://linkx.tr');
 
-// WebP (requires Imagick)
-QrCode::format('webp')->generate('https://example.com');
+    // WebP (requires ext-imagick)
+    QrCode::format('webp')->generate('https://linkx.tr');
 
-// EPS vector
-QrCode::format('eps')->generate('https://example.com');
-```
+    // EPS vector
+    QrCode::format('eps')->generate('https://linkx.tr');
 
-<Warning>
-  When saving to a file, make sure the filename extension matches the chosen
-  format. A mismatch (e.g. `qr.png` with `format('svg')`) will produce a file
-  with incorrect content.
-</Warning>
+    // Save PNG to disk
+    QrCode::format('png')->generate('https://linkx.tr', storage_path('app/qr.png'));
+    ```
 
-```php
-// Save a PNG to disk
-QrCode::format('png')->generate('https://example.com', storage_path('app/qr.png'));
-```
+    You can also override payload character encoding in PHP with `encoding()` (default `'UTF-8'`):
 
-## Encoding
+    ```php
+    QrCode::encoding('ISO-8859-1')->generate('Héllo');
+    ```
+  </Tab>
 
-By default the package encodes text as **UTF-8**, which handles the vast majority of use cases. Override this with `encoding()` when your payload uses a different character set.
+  <Tab title="Rust">
+    ```rust
+    use linkxtr_qrcode::prelude::*;
 
-```php
-// Explicit UTF-8 (same as default)
-QrCode::encoding('UTF-8')->generate('Hello, 世界');
+    let png = QrCode::with_format(Format::Png)
+        .size(300)
+        .generate("https://linkx.tr")?;
 
-// ISO-8859-1 for Western European characters
-QrCode::encoding('ISO-8859-1')->generate('Héllo');
-```
+    assert_eq!(png.format(), Format::Png);
+    assert_eq!(png.mime_type(), "image/png");
+    assert!(!png.is_svg());
 
-## Putting It All Together
+    // Output helpers on QrCodeResult
+    let bytes: &[u8] = png.as_bytes();
+    let data_uri: String = png.to_data_uri(); // "data:image/png;base64,..."
+    let html_tag: String = png.to_html();     // "<img src=\"data:image/png;base64,...\" alt=\"QR Code\" />"
 
-Chain any combination of style options before calling `generate()`.
+    // Also supports Jpeg and Bmp (alpha flattened over white)
+    let jpg = QrCode::with_format(Format::Jpeg).size(300).generate("https://linkx.tr")?;
+    let bmp = QrCode::with_format(Format::Bmp).size(300).generate("https://linkx.tr")?;
+    ```
+  </Tab>
 
-```php
-use Linkxtr\QrCode\Facades\QrCode;
+  <Tab title="Go">
+    ```go
+    res, err := qrcode.WithFormat(qrcode.FormatPNG).
+    	Size(300).
+    	Generate("https://linkx.tr")
+    if err != nil {
+    	log.Fatal(err)
+    }
 
-$qr = QrCode::format('png')
-    ->size(400)
-    ->margin(2)
-    ->style('dot')
-    ->eye('circle')
-    ->internalEye('square')
-    ->encoding('UTF-8')
-    ->generate('https://example.com');
-```
+    fmt.Println(res.Format())   // png
+    fmt.Println(res.MimeType()) // image/png
+    fmt.Println(res.IsSVG())    // false
+
+    // Output helpers on *qrcode.Result
+    rawBytes := res.Bytes()
+    dataURI := res.ToDataURI()
+    htmlTag := res.ToHTML()
+    safeHTML := res.ToTemplateHTML()
+    etag := res.ETag()
+
+    // Also supports FormatJPEG (quality 92) and FormatBMP (pure Go)
+    jpg, err := qrcode.WithFormat(qrcode.FormatJPEG).Size(300).Generate("https://linkx.tr")
+    bmp, err := qrcode.WithFormat(qrcode.FormatBMP).Size(300).Generate("https://linkx.tr")
+    ```
+
+    <Note>
+      In Go, `res.String()` returns UTF-8 text for `FormatSVG` and `FormatEPS`, and `""` for binary raster formats (`FormatPNG`, `FormatWEBP`, `FormatJPEG`, `FormatBMP`).
+    </Note>
+  </Tab>
+</Tabs>
 
 <CardGroup cols={2}>
-  <Card title="Colors" icon="palette" href="/customization/colors">
+  <Card title="Colors & Gradients" icon="palette" href="/customization/colors">
     Apply RGB, CMYK, grayscale, gradients, and per-eye color overrides.
   </Card>
   <Card title="Image Merge" icon="image" href="/customization/image-merge">

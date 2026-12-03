@@ -1,197 +1,186 @@
 ---
-title: "Contact QR Codes: VCard and MeCard"
+title: "Contact QR Codes: VCard & MeCard"
 sidebarTitle: "Contact"
-description: "Generate scannable contact QR codes with VCard 3.0 or MeCard format so users can save details directly to their address book."
+description: "Generate scannable VCard 3.0 and MeCard contact QR codes across PHP, Rust, and Go."
 ---
 
-Contact data types encode personal and professional details into a QR code that any modern smartphone camera app can parse and offer to save as a new contact. The package supports two standards: **VCard** (RFC 6350 / version 3.0) and **MeCard** (NTT DoCoMo format). Both let a user scan once and skip the manual entry entirely.
+Contact data types encode personal and professional details into a QR code that any modern smartphone camera app can parse and offer to save as a new contact. All three runtimes support **VCard** (RFC 6350 / version 3.0) and **MeCard** (NTT DoCoMo format).
 
-## VCard
+## VCard (3.0)
 
-Use `QrCode::VCard(array $config)` to produce a vCard 3.0 payload. VCard is the most widely supported contact format across iOS, Android, and desktop mail clients, making it the safest default choice for business cards, event badges, and printed marketing materials.
+VCard is the most widely supported contact format across iOS, Android, and desktop mail clients. Only `name` (the `FN` field) is required; all other fields are optional.
 
-### Supported Keys
+<Tabs>
+  <Tab title="PHP">
+    Use `QrCode::VCard(array $config)`:
 
-<ParamField body="name" type="string" required>
-  The full display name of the contact (`FN` field). This is the only required
-  key.
-</ParamField>
+    ```php
+    use Linkxtr\QrCode\Facades\QrCode;
 
-<ParamField body="firstName" type="string">
-  The contact's given name. Used alongside `lastName` to populate the structured
-  `N` field.
-</ParamField>
+    // Minimal — name only
+    $qr = QrCode::VCard(['name' => 'Khaled Sadek']);
 
-<ParamField body="lastName" type="string">
-  The contact's family name.
-</ParamField>
+    // Full business card
+    $qr = QrCode::VCard([
+        'name'      => 'Khaled Sadek',
+        'firstName' => 'Khaled',
+        'lastName'  => 'Sadek',
+        'company'   => 'Linkxtr',
+        'job'       => 'Founder',
+        'role'      => 'Engineering',
+        'email'     => 'hi@linkx.tr',
+        'emailWork' => 'khaled@linkx.tr',
+        'emailHome' => 'home@example.com',
+        'phone'     => '+15551234567',
+        'phoneWork' => '+15551230001',
+        'phoneHome' => '+15551230002',
+        'phoneCell' => '+15551230003',
+        'address'   => '123 Main St',
+        'url'       => 'https://linkx.tr',
+        'note'      => 'Maintainer',
+        'birthday'  => '19950101',
+    ]);
+    ```
 
-<Note>
-  If `firstName` and `lastName` are provided, they will automatically construct
-  the structured `N` field in the VCard, while `name` populates the `FN`
-  (Formatted Name) field.
-</Note>
+    Supported keys: `name` (required), `firstName`, `lastName`, `email`, `emailWork`, `emailHome`, `phone`, `phoneWork`, `phoneHome`, `phoneCell`, `company`, `job`, `role`, `address`, `url`, `note`, `birthday` (`YYYYMMDD`).
+  </Tab>
 
-<ParamField body="email" type="string">
-  A general internet email address.
-</ParamField>
+  <Tab title="Rust">
+    Use `VCard::new(name)?` with chainable methods and pass to `qr.vcard(...)`:
 
-<ParamField body="emailWork" type="string">
-  A work-typed internet email address (`EMAIL;type=INTERNET,WORK`).
-</ParamField>
+    ```rust
+    use linkxtr_qrcode::prelude::*;
 
-<ParamField body="emailHome" type="string">
-  A home-typed internet email address (`EMAIL;type=INTERNET,HOME`).
-</ParamField>
+    let vcard = VCard::new("Khaled Sadek")?
+        .first_name("Khaled")
+        .last_name("Sadek")
+        .company("Linkxtr")
+        .job("Founder")
+        .role("Engineering")
+        .email("hi@linkx.tr")
+        .email_work("khaled@linkx.tr")
+        .email_home("home@example.com")
+        .phone("+15551234567")
+        .phone_work("+15551230001")
+        .phone_home("+15551230002")
+        .phone_cell("+15551230003")
+        .address("123 Main St")
+        .url("https://linkx.tr")
+        .note("Maintainer")
+        .birthday("1995-01-01");
 
-<ParamField body="phone" type="string">
-  A general phone number (`TEL`).
-</ParamField>
+    let vcard_qr = QrCode::with_size(300).vcard(vcard)?;
+    ```
+  </Tab>
 
-<ParamField body="phoneWork" type="string">
-  A work-typed phone number (`TEL;type=WORK`).
-</ParamField>
+  <Tab title="Go">
+    Use `qrcode.NewVCard(name)` with chainable methods and pass to `gen.VCard(...)`:
 
-<ParamField body="phoneHome" type="string">
-  A home-typed phone number (`TEL;type=HOME`).
-</ParamField>
+    ```go
+    vcard := qrcode.NewVCard("Khaled Sadek").
+    	FirstName("Khaled").
+    	LastName("Sadek").
+    	Company("Linkxtr").
+    	Job("Founder").
+    	Role("Engineering").
+    	Email("hi@linkx.tr").
+    	EmailWork("khaled@linkx.tr").
+    	EmailHome("home@example.com").
+    	Phone("+15551234567").
+    	PhoneWork("+15551230001").
+    	PhoneHome("+15551230002").
+    	PhoneCell("+15551230003").
+    	Address("123 Main St").
+    	URL("https://linkx.tr").
+    	Note("Maintainer").
+    	Birthday("1995-01-01")
 
-<ParamField body="phoneCell" type="string">
-  A mobile/cell phone number (`TEL;type=CELL`).
-</ParamField>
-
-<ParamField body="company" type="string">
-  The organisation name (`ORG`).
-</ParamField>
-
-<ParamField body="job" type="string">
-  The job title (`TITLE`).
-</ParamField>
-
-<ParamField body="role" type="string">
-  The role within the organisation (`ROLE`).
-</ParamField>
-
-<ParamField body="address" type="string">
-  A street address (`ADR`).
-</ParamField>
-
-<ParamField body="url" type="string">
-  A personal or company website URL (`URL`).
-</ParamField>
-
-<ParamField body="note" type="string">
-  A free-text note (`NOTE`).
-</ParamField>
-
-<ParamField body="birthday" type="string">
-  Date of birth in `YYYYMMDD` format (`BDAY`).
-</ParamField>
-
-### Example
-
-```php
-use Linkxtr\QrCode\Facades\QrCode;
-
-// Minimal — name only
-$qr = QrCode::VCard(['name' => 'Jane Smith']);
-
-// Full business card
-$qr = QrCode::VCard([
-    'name'      => 'Jane Smith',
-    'firstName' => 'Jane',
-    'lastName'  => 'Smith',
-    'email'     => 'jane@example.com',
-    'emailWork' => 'jane.smith@acme.com',
-    'phone'     => '+12025550170',
-    'phoneCell' => '+12025550195',
-    'company'   => 'Acme Inc.',
-    'job'       => 'Software Engineer',
-    'address'   => '123 Main St, Springfield, IL 62701',
-    'url'       => 'https://janesmith.dev',
-    'note'      => 'Met at Laracon 2025',
-    'birthday'  => '19900315',
-]);
-
-// Render as SVG inline
-echo QrCode::VCard([
-    'name'    => 'Jane Smith',
-    'email'   => 'jane@example.com',
-    'phone'   => '+12025550170',
-    'company' => 'Acme Inc.',
-])->generate();
-```
-
-<Note>
-  Always wrap in `try/catch` when using user-supplied data. The only hard
-  requirement is a non-empty `name`; all other keys are optional.
-</Note>
+    vcardQR, err := qrcode.WithSize(300).VCard(vcard)
+    ```
+  </Tab>
+</Tabs>
 
 ---
 
 ## MeCard
 
-Use `QrCode::MeCard(string $name, ...)` to produce a MeCard payload. MeCard is a lighter-weight format originating from NTT DoCoMo and is prevalent in Japan and some Asian markets. It carries slightly fewer fields than vCard but produces a shorter payload, resulting in a less complex QR code.
+MeCard is a lighter-weight contact format originating from NTT DoCoMo. It carries fewer fields than VCard and produces a shorter payload (a less dense QR code).
 
-### Signature
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    use Linkxtr\QrCode\Facades\QrCode;
 
-```php
-QrCode::MeCard(
-    string  $name,
-    ?string $phone        = null,
-    ?string $email        = null,
-    ?string $url          = null,
-    ?string $address      = null,
-    ?string $reading      = null,  // Phonetic reading of the name (SOUND)
-    ?string $nickname     = null,
-    ?string $phone2       = null,
-    ?string $phone3       = null,
-    ?string $videoPhone   = null,
-    ?string $note         = null,
-    ?string $birthday     = null,  // YYYYMMDD format
-    ?string $postOfficeBox = null,
-)
-```
+    // Basic
+    $qr = QrCode::MeCard('Khaled Sadek');
 
-### Example
+    // With contact details (or pass an associative array)
+    $qr = QrCode::MeCard(
+        name:          'Khaled Sadek',
+        phone:         '+15551234567',
+        email:         'hi@linkx.tr',
+        url:           'https://linkx.tr',
+        address:       'Cairo',
+        reading:       'Khaled',
+        nickname:      'KS',
+        phone2:        '+15551234568',
+        phone3:        '+15551234569',
+        videoPhone:    '+15551234570',
+        note:          'Contact',
+        birthday:      '19950101',
+        postOfficeBox: 'PO 100',
+    );
+    ```
+  </Tab>
 
-```php
-use Linkxtr\QrCode\Facades\QrCode;
+  <Tab title="Rust">
+    ```rust
+    use linkxtr_qrcode::prelude::*;
 
-// Basic
-$qr = QrCode::MeCard('Jane Smith');
+    let mecard = MeCard::new("Khaled Sadek")?
+        .reading("Khaled")
+        .nickname("KS")
+        .phone("+15551234567")
+        .phone2("+15551234568")
+        .phone3("+15551234569")
+        .video_phone("+15551234570")
+        .email("hi@linkx.tr")
+        .url("https://linkx.tr")
+        .address("Cairo")
+        .post_office_box("PO 100")
+        .birthday("19950101")
+        .note("Contact");
 
-// With contact details
-$qr = QrCode::MeCard(
-    name:     'Jane Smith',
-    phone:    '+12025550170',
-    email:    'jane@example.com',
-    url:      'https://janesmith.dev',
-    address:  '123 Main St, Springfield, IL',
-    note:     'Laracon 2025',
-    birthday: '19900315',
-);
+    let mecard_qr = QrCode::with_size(300).mecard(mecard)?;
+    ```
+  </Tab>
 
-// Render to a PNG file
-QrCode::MeCard(
-    name:  'Jane Smith',
-    phone: '+12025550170',
-    email: 'jane@example.com',
-)->format('png')->size(400)->generate(storage_path('app/qrcodes/jane.png'));
-```
+  <Tab title="Go">
+    ```go
+    mecard := qrcode.NewMeCard("Khaled Sadek").
+    	Reading("Khaled").
+    	Nickname("KS").
+    	Phone("+15551234567").
+    	Phone2("+15551234568").
+    	Phone3("+15551234569").
+    	VideoPhone("+15551234570").
+    	Email("hi@linkx.tr").
+    	URL("https://linkx.tr").
+    	Address("Cairo").
+    	PostOfficeBox("PO 100").
+    	Birthday("19950101").
+    	Note("Contact")
 
----
+    mecardQR, err := qrcode.WithSize(300).MeCard(mecard)
+    ```
+  </Tab>
+</Tabs>
 
-## VCard vs MeCard — Which Should You Use?
+## VCard vs MeCard
 
-|                   | VCard 3.0                                                 | MeCard                                                         |
-| ----------------- | --------------------------------------------------------- | -------------------------------------------------------------- |
-| **Compatibility** | iOS, Android, Outlook, macOS — universally supported      | Excellent on Android; supported on iOS 11+; less so on desktop |
-| **Fields**        | Rich: multiple emails, phone types, role, birthday, notes | Core fields only: name, phone, email, URL, address, note       |
-| **Payload size**  | Larger (more verbose)                                     | Smaller (shorter QR code at the same error-correction level)   |
-| **Best for**      | Business cards, event badges, marketing collateral        | Simple personal cards, space-constrained prints                |
-
-<Tip>
-  When in doubt, choose **VCard**. It is more widely supported and handles
-  multiple phone numbers and email addresses in a single payload.
-</Tip>
+| | VCard 3.0 | MeCard |
+|---|---|---|
+| **Compatibility** | iOS, Android, Outlook, macOS — universally supported | Great on Android & iOS 11+; less common on desktop |
+| **Fields** | Rich: multiple emails, phone types, role, birthday, notes | Compact: name, phones, email, URL, address, note |
+| **Payload size** | Larger | Smaller (less dense QR code) |
+| **Best for** | Business cards, event badges, marketing collateral | Simple personal cards, space-constrained prints |

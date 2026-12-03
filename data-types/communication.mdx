@@ -1,202 +1,202 @@
 ---
-title: "Communication QR Codes: Email, SMS & More"
+title: "Communication QR Codes: Email, Phone, SMS, WhatsApp & Telegram"
 sidebarTitle: "Communication"
-description: "Create QR codes that pre-fill email drafts, phone dials, SMS messages, WhatsApp chats, and Telegram links with one scan."
+description: "Create QR codes for Email, PhoneNumber, SMS, WhatsApp, and Telegram across PHP, Rust, and Go."
 ---
 
-Communication data types let you encode a ready-to-send interaction into a QR code. When a user scans one of these codes, their device opens the appropriate app with the address, subject, or message already populated — removing friction from every touchpoint where you want someone to reach you.
+Communication data types encode ready-to-send interactions into a QR code so scanning opens the user's mail, phone, SMS, WhatsApp, or Telegram app with fields pre-populated.
 
 <Tip>
-  Use E.164 format for all phone numbers (e.g. `+12025550170`). This
-  international standard is unambiguous across carriers and countries, and is
-  the safest format for SMS, WhatsApp, and phone QR payloads.
+  Use E.164 format for phone numbers (e.g. `+12025550170`). Rust and Go validate `1..=15` digits (allowing spaces, parentheses, dots, hyphens, and an optional leading `+`), and `Telegram` strips any leading `@` while validating `^[a-zA-Z][a-zA-Z0-9_]{4,31}$`.
 </Tip>
 
----
+## Email (`mailto:`)
 
-## Email
+Generates a `mailto:<address>[?subject=...&body=...&cc=...&bcc=...]` URI and validates the recipient, `cc`, and `bcc` email addresses.
 
-`QrCode::Email()` generates a `mailto:` URI. When scanned, the device opens the default mail client with the recipient address, subject, body, CC, and BCC fields already populated.
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    use Linkxtr\QrCode\Facades\QrCode;
 
-```php
-QrCode::Email(
-    string  $address,
-    ?string $subject = null,
-    ?string $body    = null,
-    ?string $cc      = null,
-    ?string $bcc     = null,
-)
-```
+    // Address only
+    $qr = QrCode::Email('support@linkx.tr');
 
-The `$address`, `$cc`, and `$bcc` values are validated as proper email addresses. Passing an invalid address throws an `InvalidEmailArgumentException`.
+    // With subject, body, CC, and BCC
+    $qr = QrCode::Email(
+        address: 'hello@linkx.tr',
+        subject: 'Meeting Follow-up',
+        body:    'Great to meet you today!',
+        cc:      'manager@linkx.tr',
+        bcc:     'archive@linkx.tr',
+    );
+    ```
+  </Tab>
 
-### Example
+  <Tab title="Rust">
+    ```rust
+    use linkxtr_qrcode::prelude::*;
 
-```php
-use Linkxtr\QrCode\Facades\QrCode;
+    let email = Email::new("hello@linkx.tr")?
+        .subject("Support Request")
+        .body("Hello team!")
+        .cc("cc@linkx.tr")?
+        .bcc("bcc@linkx.tr")?;
 
-// Address only
-$qr = QrCode::Email('support@example.com');
+    let qr = QrCode::with_size(280).email(email)?;
+    ```
+  </Tab>
 
-// Pre-filled subject and body
-$qr = QrCode::Email(
-    address: 'sales@example.com',
-    subject: 'Product Enquiry',
-    body:    'Hi, I would like to know more about your products.',
-);
+  <Tab title="Go">
+    ```go
+    email := qrcode.NewEmail("hello@linkx.tr").
+    	Subject("Support Request").
+    	Body("Hello team!").
+    	CC("cc@linkx.tr").
+    	BCC("bcc@linkx.tr")
 
-// With CC and BCC
-$qr = QrCode::Email(
-    address: 'hello@example.com',
-    subject: 'Meeting Follow-up',
-    body:    'Great to meet you today!',
-    cc:      'manager@example.com',
-    bcc:     'archive@example.com',
-);
+    res, err := qrcode.WithSize(280).Email(email)
+    ```
+  </Tab>
+</Tabs>
 
-// Render inline as SVG
-echo QrCode::Email('hello@example.com', 'Say Hi')->generate();
-```
+## PhoneNumber (`tel:`)
 
----
+Generates a `tel:` URI that opens the device dialler with the number pre-filled.
 
-## PhoneNumber
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    use Linkxtr\QrCode\Facades\QrCode;
 
-`QrCode::PhoneNumber()` generates a `tel:` URI that opens the device dialler with the number pre-filled.
+    $qr = QrCode::PhoneNumber('+12025550170');
+    ```
+  </Tab>
 
-```php
-QrCode::PhoneNumber(string $phoneNumber)
-```
+  <Tab title="Rust">
+    ```rust
+    use linkxtr_qrcode::prelude::*;
 
-### Example
+    let qr = QrCode::with_size(280)
+        .phone_number(PhoneNumber::new("+1 (555) 123-4567")?)?;
+    ```
+  </Tab>
 
-```php
-use Linkxtr\QrCode\Facades\QrCode;
+  <Tab title="Go">
+    ```go
+    res, err := qrcode.WithSize(280).
+    	PhoneNumber(qrcode.NewPhoneNumber("+1 (555) 123-4567"))
+    ```
+  </Tab>
+</Tabs>
 
-$qr = QrCode::PhoneNumber('+12025550170');
+## SMS (`sms:`)
 
-// Chain styling and render
-echo QrCode::PhoneNumber('+442071234567')
-    ->size(300)
-    ->generate();
-```
+Generates an `sms:<phone>[?body=...]` URI that opens the messaging app with an optional pre-filled message.
 
-<Note>
-  Although the constructor accepts integers for convenience (e.g. when pulling
-  from a numeric database column), always prefer a string prefixed with `+` and
-  the country code to ensure the dialler opens correctly on every device.
-</Note>
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    use Linkxtr\QrCode\Facades\QrCode;
 
----
+    // Number only or with message
+    $qr = QrCode::SMS('+12025550170');
+    $qr = QrCode::SMS(
+        phoneNumber: '+12025550170',
+        message:     'Verification: 123456',
+    );
+    ```
+  </Tab>
 
-## SMS
+  <Tab title="Rust">
+    ```rust
+    use linkxtr_qrcode::prelude::*;
 
-`QrCode::SMS()` generates an `sms:` URI. Scanning it opens the device's messaging app with the recipient number and an optional pre-filled message body.
+    let sms = Sms::new("+15551234567")?
+        .message("Verification: 123456");
 
-```php
-QrCode::SMS(
-    string  $phoneNumber,
-    ?string $message = null,
-)
-```
+    let qr = QrCode::with_size(280).sms(sms)?;
+    ```
+  </Tab>
 
-### Example
+  <Tab title="Go">
+    ```go
+    sms := qrcode.NewSMS("+15551234567").Message("Verification: 123456")
+    res, err := qrcode.WithSize(280).SMS(sms)
+    ```
+  </Tab>
+</Tabs>
 
-```php
-use Linkxtr\QrCode\Facades\QrCode;
+## WhatsApp (`https://wa.me/`)
 
-// Number only
-$qr = QrCode::SMS('+12025550170');
+Generates a `https://wa.me/<digits>[?text=...]` deep-link (stripping any leading `+` automatically).
 
-// Pre-filled message
-$qr = QrCode::SMS(
-    phoneNumber: '+12025550170',
-    message:     'Hi! I scanned your QR code.',
-);
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    use Linkxtr\QrCode\Facades\QrCode;
 
-// Save to file
-QrCode::SMS('+12025550170', 'Reply YES to confirm.')
-    ->format('png')
-    ->size(400)
-    ->generate(storage_path('app/qrcodes/sms.png'));
-```
+    // Positional form
+    $qr = QrCode::WhatsApp('+12025550170', 'Hello! I scanned your QR code.');
 
----
+    // Array form
+    $qr = QrCode::WhatsApp([
+        'phoneNumber' => '+12025550170',
+        'message'     => 'Hello! I scanned your QR code.',
+    ]);
+    ```
+  </Tab>
 
-## WhatsApp
+  <Tab title="Rust">
+    ```rust
+    use linkxtr_qrcode::prelude::*;
 
-`QrCode::WhatsApp()` generates a `https://wa.me/` deep-link. Scanning it opens WhatsApp with a pre-selected conversation and an optional pre-filled message.
+    let wa = WhatsApp::new("+15551234567")?.message("Hello!");
+    let qr = QrCode::with_size(280).whatsapp(wa)?;
+    ```
+  </Tab>
 
-You can call it with either an array or positional arguments:
+  <Tab title="Go">
+    ```go
+    wa := qrcode.NewWhatsApp("+15551234567").Message("Hello!")
+    res, err := qrcode.WithSize(280).WhatsApp(wa)
+    ```
+  </Tab>
+</Tabs>
 
-```php
-// Array form
-QrCode::WhatsApp(['phoneNumber' => '+12025550170', 'message' => 'Hello!'])
+## Telegram (`https://t.me/`)
 
-// Positional form
-QrCode::WhatsApp(string $phoneNumber, ?string $message = null)
-```
+Generates a `https://t.me/<username>` deep-link. Leading `@` symbols are stripped automatically.
 
-The `+` prefix is stripped automatically from the number before building the `wa.me` URL, as the WhatsApp API requires a bare numeric international number.
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    use Linkxtr\QrCode\Facades\QrCode;
 
-### Example
+    $qr = QrCode::Telegram('@linkxtr');
 
-```php
-use Linkxtr\QrCode\Facades\QrCode;
+    // Styled in Telegram blue
+    $styled = QrCode::Telegram('linkxtr')
+        ->size(300)
+        ->color(0, 136, 204);
+    ```
+  </Tab>
 
-// Number only
-$qr = QrCode::WhatsApp('+12025550170');
+  <Tab title="Rust">
+    ```rust
+    use linkxtr_qrcode::prelude::*;
 
-// With a pre-filled message — array form
-$qr = QrCode::WhatsApp([
-    'phoneNumber' => '+12025550170',
-    'message'     => 'Hello! I scanned your QR code.',
-]);
+    let qr = QrCode::with_size(280)
+        .color(Rgb::new(0, 136, 204))
+        .telegram(Telegram::new("@linkxtr")?)?;
+    ```
+  </Tab>
 
-// With a pre-filled message — positional form
-$qr = QrCode::WhatsApp('+12025550170', 'Hello! I scanned your QR code.');
-
-// Render inline
-echo QrCode::WhatsApp('+12025550170', 'Hi there!')->generate();
-```
-
-<Warning>
-  Passing an empty string as the phone number throws an
-  `InvalidWhatsAppArgumentException`. Validate and sanitise the number before
-  passing user input.
-</Warning>
-
----
-
-## Telegram
-
-`QrCode::Telegram()` generates a `https://t.me/` link pointing to a public Telegram profile or channel. Scanning it opens the Telegram app directly on the profile page.
-
-```php
-QrCode::Telegram(string $username)
-```
-
-The username must match the Telegram rule: starts with a letter, 5–32 characters, alphanumeric and underscores only. Leading `@` symbols are stripped automatically, so both `myChannel` and `@myChannel` are accepted. Invalid usernames throw an `InvalidTelegramArgumentException`.
-
-### Example
-
-```php
-use Linkxtr\QrCode\Facades\QrCode;
-
-// Without @
-$qr = QrCode::Telegram('laravelphp');
-
-// The @ prefix is stripped automatically
-$qr = QrCode::Telegram('@laravelphp');
-
-// Full example with styling
-echo QrCode::Telegram('laravelphp')
-    ->size(300)
-    ->color(0, 136, 204)   // Telegram blue
-    ->generate();
-```
-
-<Note>
-  This data type links to a **public** Telegram username. Private users or
-  channels without a public username cannot be encoded this way.
-</Note>
+  <Tab title="Go">
+    ```go
+    res, err := qrcode.WithSize(280).
+    	Color(qrcode.NewRGB(0, 136, 204)).
+    	Telegram(qrcode.NewTelegram("@linkxtr"))
+    ```
+  </Tab>
+</Tabs>

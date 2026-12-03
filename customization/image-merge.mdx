@@ -1,91 +1,107 @@
 ---
-title: "Merge a Logo into Your Laravel QR Code"
+title: "Image Merge: Centered Logo Overlays"
 sidebarTitle: "Image Merge"
-description: "Embed a PNG, WebP, SVG, or EPS logo into the center of a QR code using the merge() method. Includes best practices for error correction and logo sizing."
+description: "Embed a centered logo into QR codes using merge()/mergeString() in PHP, merge()/merge_bytes() in Rust, and Merge()/MergeBytes() in Go (0.01..0.50 bounds)."
 ---
 
-The `merge()` method lets you embed a logo or image directly into the center of a QR code. This is a common branding technique — the QR code remains fully scannable as long as the logo does not cover too much of the data area.
+Embed a centered logo or image directly inside a QR code across **PHP**, **Rust**, and **Go**. Always pair logo overlays with **Error Correction `H`** (~30% redundancy) so scanners can reliably recover modules covered by the logo.
 
-## How It Works
+## File & in-memory logo merging
 
-Call `merge()` before `generate()`, passing the image path and the proportion of the QR it should occupy.
-
-```php
-merge(string $filepath, float $percentage = 0.2)
-```
-
-| Parameter     | Type     | Description                                                                                                         |
-| ------------- | -------- | ------------------------------------------------------------------------------------------------------------------- |
-| `$filepath`   | `string` | Path to the image file to embed. Relative paths are resolved from your project root; absolute paths are used as-is. |
-| `$percentage` | `float`  | Fraction of the QR width the image should occupy (e.g. `0.3` = 30 %). Default: `0.2`                                |
-
-## Supported Formats
-
-Image merge works with all output formats: **PNG**, **WebP**, **SVG**, and **EPS**.
-
-<Note>
-  EPS merging requires the `GD` PHP extension. PNG and WebP merging requires
-  either `Imagick` or `GD`. SVG merging has no additional PHP extension
-  requirements.
-</Note>
-
-## Basic Examples
+| Runtime | File Method | In-Memory Bytes Method | Coverage Bounds |
+|---|---|---|---|
+| **PHP** | `merge(string $filepath, float $percentage = 0.2)` | `mergeString(string $content, float $percentage = 0.2)` | `0.2` default (stay `<= 0.3` recommended) |
+| **Rust** | `merge(path, percentage)` | `merge_bytes(Vec<u8>, percentage)` | `0.01..=0.50` (`QrCodeError::InvalidMergePercentage`) |
+| **Go** | `Merge(path, pct)` | `MergeBytes(data []byte, pct)` | `0.01..=0.50` (`qrcode.ErrInvalidMergePercentage`) |
 
 <Tabs>
-  <Tab title="PNG with logo">
-    ```php
-    use Linkxtr\QrCode\Facades\QrCode;
+  <Tab title="PHP">
+    Image merge works with **PNG**, **WebP**, **SVG**, and **EPS** in PHP.
 
-    $qr = QrCode::format('png')
-        ->size(400)
-        ->merge(public_path('logo.png'), 0.3)
-        ->generate('https://example.com');
-    ```
+    <Note>
+      EPS merging requires `ext-gd`. PNG and WebP merging require either `ext-imagick` or `ext-gd`. SVG merging requires no additional PHP extensions.
+    </Note>
 
+    <CodeGroup>
+      ```php PNG from file path
+      use Linkxtr\QrCode\Facades\QrCode;
+
+      $qr = QrCode::format('png')
+          ->size(400)
+          ->errorCorrection('H')
+          ->merge(public_path('logo.png'), 0.25)
+          ->generate('https://linkx.tr');
+      ```
+
+      ```php SVG with logo
+      $qr = QrCode::format('svg')
+          ->size(400)
+          ->errorCorrection('H')
+          ->merge(public_path('logo.svg'), 0.25)
+          ->generate('https://linkx.tr');
+      ```
+
+      ```php In-memory bytes (mergeString)
+      use Illuminate\Support\Facades\Storage;
+      use Linkxtr\QrCode\Facades\QrCode;
+
+      $logoContent = Storage::get('logos/company.png');
+
+      $qr = QrCode::format('png')
+          ->size(400)
+          ->errorCorrection('H')
+          ->mergeString($logoContent, 0.25)
+          ->generate('https://linkx.tr');
+      ```
+    </CodeGroup>
   </Tab>
-  <Tab title="SVG with logo">
-    ```php
-    use Linkxtr\QrCode\Facades\QrCode;
 
-    $qr = QrCode::format('svg')
-        ->size(400)
-        ->merge(public_path('logo.svg'), 0.25)
-        ->generate('https://example.com');
+  <Tab title="Rust">
+    `merge()` and `merge_bytes()` embed a centered raster logo (`PNG`, `JPEG`, `WebP`, `BMP`, or `GIF`) into SVG, raster, or EPS QR codes. The `percentage` parameter must be within **`0.01..=0.50`** (values outside this range record `QrCodeError::InvalidMergePercentage`).
+
+    ```rust
+    use linkxtr_qrcode::prelude::*;
+
+    // From a file path on disk
+    let with_file = QrCode::with_size(320)
+        .error_correction(ErrorCorrectionLevel::High)
+        .merge("assets/logo.png", 0.25)
+        .generate("https://linkx.tr")?;
+
+    // From in-memory image bytes
+    let logo_bytes = std::fs::read("assets/logo.png")?;
+    let with_bytes = QrCode::with_size(320)
+        .format(Format::Png)
+        .error_correction(ErrorCorrectionLevel::High)
+        .merge_bytes(logo_bytes, 0.2)
+        .generate("https://linkx.tr")?;
     ```
-
   </Tab>
-  <Tab title="WebP with logo">
-    ```php
-    use Linkxtr\QrCode\Facades\QrCode;
 
-    $qr = QrCode::format('webp')
-        ->size(400)
-        ->merge(public_path('logo.webp'), 0.2)
-        ->generate('https://example.com');
+  <Tab title="Go">
+    `Merge()` and `MergeBytes()` overlay a centered raster logo (`PNG`, `JPEG`, `GIF`, `BMP`, or `WebP`) onto SVG, raster, or EPS QR codes. `pct` must be within **`0.01..0.50`** (`qrcode.ErrInvalidMergePercentage` for invalid percentages, `qrcode.ErrInvalidMergeImage` for unreadable or unsupported images).
+
+    ```go
+    // From a file path on disk
+    withFile, err := qrcode.WithSize(320).
+    	ErrorCorrection(qrcode.ErrorHigh).
+    	Merge("assets/logo.png", 0.25).
+    	Generate("https://linkx.tr")
+
+    // From in-memory image bytes
+    logoBytes, err := os.ReadFile("assets/logo.png")
+    if err != nil {
+    	log.Fatal(err)
+    }
+
+    withBytes, err := qrcode.WithSize(320).
+    	Format(qrcode.FormatPNG).
+    	ErrorCorrection(qrcode.ErrorHigh).
+    	MergeBytes(logoBytes, 0.20).
+    	Generate("https://linkx.tr")
     ```
-
   </Tab>
 </Tabs>
-
-## Use High Error Correction
-
-When you embed a logo you are physically covering part of the QR code's data modules. QR codes compensate for this through built-in error correction. Set the level to **H** (30 % recovery) whenever you merge an image.
-
-```php
-use Linkxtr\QrCode\Facades\QrCode;
-
-QrCode::format('png')
-    ->size(400)
-    ->errorCorrection('H')
-    ->merge(public_path('logo.png'), 0.3)
-    ->generate('https://example.com');
-```
-
-<Tip>
-  Error correction level **H** allows up to 30 % of the QR data to be obscured
-  or damaged while keeping the code scannable. Always use it when embedding a
-  logo.
-</Tip>
 
 <CardGroup cols={2}>
   <Frame caption="20% logo merge (recommended safe default)">
@@ -96,83 +112,76 @@ QrCode::format('png')
   </Frame>
 </CardGroup>
 
-## Save to a File
-
-Pass a second argument to `generate()` to write the result directly to disk.
-
-```php
-use Linkxtr\QrCode\Facades\QrCode;
-
-QrCode::format('png')
-    ->size(500)
-    ->errorCorrection('H')
-    ->merge(public_path('logo.png'), 0.25)
-    ->generate('https://example.com', storage_path('app/qrcodes/branded.png'));
-```
-
-## Merging an In-Memory Image String
-
-If you already have the image content as a string (e.g. fetched from remote storage), use `mergeString()` instead of `merge()`.
-
-```php
-use Linkxtr\QrCode\Facades\QrCode;
-use Illuminate\Support\Facades\Storage;
-
-$logoContent = Storage::get('logos/company.png');
-
-QrCode::format('png')
-    ->size(400)
-    ->errorCorrection('H')
-    ->mergeString($logoContent, 0.3)
-    ->generate('https://example.com');
-```
-
 ## Best Practices
 
 <Steps>
-  <Step title="Keep the logo under 30 % of the QR area">
-    A `$percentage` value above `0.3` risks making the code unreadable on lower-quality scanners. Stay at `0.3` or below for maximum compatibility.
+  <Step title="Keep the logo between 15% and 30% of the QR area">
+    Even though Rust and Go accept up to `0.50`, staying between `0.15` and `0.30` (default `0.20`) ensures reliable scanning across camera apps.
   </Step>
   <Step title="Always use error correction level H">
-    Call `->errorCorrection('H')` every time you use `merge()`. This maximises the redundancy available to compensate for the obscured modules.
+    Level **H** provides ~30% error recovery capacity to compensate for modules covered by the logo.
   </Step>
   <Step title="Use a simple, high-contrast logo">
-    Complex logos with thin lines or subtle colour gradients are harder to distinguish at small sizes. A simple monochrome or flat-colour logo works best.
+    Simple shapes or flat-color logos remain legible and scan faster at small sizes.
   </Step>
   <Step title="Test on a real device">
-    Always scan the final QR code with at least two different scanner apps before distributing it. Automated rendering tests do not catch all edge cases.
+    Always scan the rendered QR code with multiple camera apps before distributing it.
   </Step>
 </Steps>
 
 ## Complete Branded Example
 
-```php
-use Linkxtr\QrCode\Facades\QrCode;
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    use Linkxtr\QrCode\Facades\QrCode;
 
-$qr = QrCode::format('png')
-    ->size(500)
-    ->margin(2)
-    ->errorCorrection('H')
-    ->style('dot')
-    ->eye('circle')
-    ->color(30, 64, 175)           // dark blue foreground
-    ->backgroundColor(255, 255, 255)
-    ->merge(public_path('logo.png'), 0.25)
-    ->generate('https://example.com');
+    $qr = QrCode::format('png')
+        ->size(500)
+        ->margin(2)
+        ->errorCorrection('H')
+        ->style('dot')
+        ->eye('circle')
+        ->color(30, 64, 175)
+        ->backgroundColor(255, 255, 255)
+        ->merge(public_path('logo.png'), 0.25)
+        ->generate('https://linkx.tr');
+    ```
+  </Tab>
 
-// Render in a Blade view
-// {!! $qr !!}
-```
+  <Tab title="Rust">
+    ```rust
+    use linkxtr_qrcode::prelude::*;
+
+    let qr = QrCode::with_format(Format::Png)
+        .size(500)
+        .margin(2)
+        .error_correction(ErrorCorrectionLevel::High)
+        .style(Style::Dot, None)
+        .eye(EyeStyle::Circle)
+        .color(Rgb::new(30, 64, 175))
+        .background_color(Rgb::new(255, 255, 255))
+        .merge("logo.png", 0.25)
+        .generate("https://linkx.tr")?;
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    ```go
+    res, err := qrcode.WithFormat(qrcode.FormatPNG).
+    	Size(500).
+    	Margin(2).
+    	ErrorCorrection(qrcode.ErrorHigh).
+    	Style(qrcode.StyleDot).
+    	Eye(qrcode.EyeCircle).
+    	Color(qrcode.NewRGB(30, 64, 175)).
+    	BackgroundColor(qrcode.NewRGB(255, 255, 255)).
+    	Merge("logo.png", 0.25).
+    	Generate("https://linkx.tr")
+    ```
+  </Tab>
+</Tabs>
 
 <Frame caption="Complete branded QR code with dark blue dot modules, circle eyes, error correction H, and centered logo">
   <img src="/images/merge/merged-branded-complete.svg" alt="Complete branded QR code with merged logo" />
 </Frame>
-
-<CardGroup cols={2}>
-  <Card title="Styling" icon="brush" href="/customization/styling">
-    Control module shape, eye style, size, margin, and format.
-  </Card>
-  <Card title="Colors" icon="palette" href="/customization/colors">
-    Apply RGB, CMYK, grayscale, gradients, and per-eye color overrides.
-  </Card>
-</CardGroup>

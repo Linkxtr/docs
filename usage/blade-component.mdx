@@ -1,300 +1,322 @@
 ---
-title: "Display QR Codes with the x-qr-code Blade Component"
-sidebarTitle: "Blade Component"
-description: "Drop the <x-qr-code> Blade component into any template to render QR codes with automatic accessibility, PNG embedding, and zero PHP required."
+title: "Templates & Views: Blade, MiniJinja & Go html/template"
+sidebarTitle: "Templates & Views"
+description: "Embed QR codes directly into templates across PHP (<x-qr-code> Blade component), Rust (MiniJinja {{ qrcode(...) }}), and Go (html/template TemplateFuncs)."
 ---
 
-The `<x-qr-code>` Blade component is the simplest way to display QR codes directly in your templates. Pass your content as the `data` prop, add any styling options you need, and the component takes care of the rest — including accessibility attributes, inline SVG rendering, and base64-encoded image embedding for PNG and WebP output.
-
-<Tip>
-  The Blade component is the recommended choice for templates. It handles HTML
-  escaping, accessibility markup, and binary-to-base64 conversion automatically.
-  For programmatic generation in controllers or jobs, use the [QrCode
-  facade](/usage/facade) instead.
-</Tip>
-
-<Tip>
-  Unlike the Facade, you do not need to use `{!! !!}` tags with the Blade component. Just drop `<x-qr-code />` into your standard HTML.
-</Tip>
-
-## Basic usage
-
-```blade
-<x-qr-code data="https://example.com" />
-```
-
-You render an inline SVG QR code with this Blade component. When you omit `size` and `margin`, the component inherits its dimensions from `config/qrcode.php` (default size of 400 px and quiet zone margin of 4 modules). You do not need PHP imports or extra configuration because the package's service provider registers the component automatically.
-
-## Available props
-
-<ParamField path="data" type="string" required>
-  The payload to encode. This is the only required prop. Pass any string: a URL,
-  plain text, a phone number, etc.
-</ParamField>
-
-<ParamField path="size" type="int | null" default="null">
-  Width and height of the QR code in pixels. When you omit `size` or pass `null`, the component inherits `size` from `config/qrcode.php` (package default `400`).
-</ParamField>
-
-<ParamField path="format" type="string" default="svg">
-  Output format: `svg`, `png`, or `webp`. EPS is **not** supported in the Blade
-  component.
-</ParamField>
-
-<ParamField path="color" type="string">
-  Foreground color as a hex string (e.g. `#ff0000`) or a comma-separated RGB
-  value (e.g. `255,0,0`).
-</ParamField>
-
-<ParamField path="backgroundColor" type="string">
-  Background color. Accepts the same formats as `color`.
-</ParamField>
-
-<ParamField path="margin" type="int | null" default="null">
-  Quiet-zone margin around the QR code in module units. When you omit `margin` or pass `null`, the component inherits `margin` from `config/qrcode.php` (package default `4` quiet-zone modules).
-</ParamField>
-
-<ParamField path="style" type="string">
-  Module (dot) shape: `square`, `dot`, or `round`.
-</ParamField>
-
-<ParamField path="errorCorrection" type="string">
-  Error correction level: `L` (7 %), `M` (15 %), `Q` (25 %), or `H` (30 %).
-  Defaults to the value in `config/qrcode.php` (package default `M`).
-</ParamField>
-
-<ParamField path="encoding" type="string">
-  Character encoding for the payload, e.g. `UTF-8`.
-</ParamField>
-
-<ParamField path="eye" type="string">
-  Finder-pattern eye style: `square`, `circle`, or `pointy`.
-</ParamField>
-
-<ParamField path="gradient" type="string">
-  A gradient color pair as two hex or RGB values separated by `;` (e.g.
-  `#0000ff;#ff0000`). The component maps the pair to start and end colors.
-</ParamField>
-
-<ParamField path="gradientType" type="string">
-  Direction of the gradient: `vertical` or `horizontal`. Only applied when
-  `gradient` is also set.
-</ParamField>
-
-<ParamField path="merge" type="string">
-  Absolute file path to an image (e.g. a logo) to overlay at the center.
-  Supported for `svg`, `png`, and `webp` formats.
-</ParamField>
-
-<ParamField path="mergeString" type="string">
-  Raw binary image content to overlay at the center, as an alternative to
-  `merge` when you have the image data in memory rather than on disk. Supported
-  for `svg`, `png`, and `webp` formats. Only one of `merge` or `mergeString` is
-  applied; `merge` takes precedence if both are set.
-</ParamField>
-
-<ParamField path="mergePercentage" type="float" default="0.2">
-  The size of the merged image as a fraction of the total QR code size (e.g.
-  `0.3` = 30 %). Applied when either `merge` or `mergeString` is set.
-</ParamField>
-
-<ParamField path="eyeColor0" type="string">
-  Color(s) for finder eye 0. Accepts one or two hex/RGB values separated by `;`
-  — the first for the inner eye, the second for the outer eye ring.
-</ParamField>
-
-<ParamField path="eyeColor1" type="string">
-  Color(s) for finder eye 1. Same format as `eyeColor0`.
-</ParamField>
-
-<ParamField path="eyeColor2" type="string">
-  Color(s) for finder eye 2. Same format as `eyeColor0`.
-</ParamField>
-
-<Warning>
-  EPS format is not supported in the Blade component. Using `format="eps"`
-  throws an `InvalidConfigurationException`. For EPS output, use the [QrCode
-  facade](/usage/facade) directly.
-</Warning>
-
-## Accessibility
-
-The component automatically adds accessibility attributes to every QR code it renders — no extra work required on your part:
-
-- **SVG output** — injects a `<title>QR Code</title>` element inside the `<svg>` tag and merges `role="img"` and `aria-label="QR Code"` onto the root element.
-- **PNG / WebP output** — renders an `<img>` tag with `alt="QR Code"` and a `data:image/…;base64,…` src.
-
-Both the `<title>` text and `aria-label` value run through Laravel's `__()` helper, so they are automatically translated if you provide a translation key in your language files.
-
-## Examples
-
-<CodeGroup>
-
-```blade Minimal
-<x-qr-code data="https://example.com" />
-```
-
-```blade Custom size and margin
-<x-qr-code
-    data="https://example.com"
-    size="250"
-    margin="2"
-/>
-```
-
-```blade Hex colour
-<x-qr-code
-    data="https://example.com"
-    size="200"
-    color="#0066cc"
-    backgroundColor="#ffffff"
-/>
-```
-
-```blade Dot style with circular eyes
-<x-qr-code
-    data="https://example.com"
-    size="250"
-    style="dot"
-    eye="circle"
-    color="#333333"
-/>
-```
-
-```blade PNG format
-<x-qr-code
-    data="https://example.com"
-    format="png"
-    size="300"
-    color="#ff0000"
-/>
-```
-
-```blade High error correction (for logo overlay)
-<x-qr-code
-    data="https://example.com"
-    size="300"
-    errorCorrection="H"
-    :merge="public_path('images/logo.png')"
-    mergePercentage="0.25"
-/>
-```
-
-```blade Gradient
-<x-qr-code
-    data="https://example.com"
-    size="300"
-    gradient="#0000ff;#ff0000"
-    gradientType="vertical"
-/>
-```
-
-```blade Custom eye colours
-<x-qr-code
-    data="https://example.com"
-    size="300"
-    eyeColor0="#ff0000;#0000ff"
-    eyeColor1="#00aa00;#ffaa00"
-    eyeColor2="#aa00aa;#00aaaa"
-/>
-```
-
-</CodeGroup>
-
-<CardGroup cols={3}>
-  <Frame caption="Minimal default">
-    <img src="/images/usage/blade-minimal.svg" alt="Minimal Blade component QR code" />
-  </Frame>
-  <Frame caption="Hex color (#0066cc)">
-    <img src="/images/usage/blade-hex-blue.svg" alt="Hex color Blade QR code" />
-  </Frame>
-  <Frame caption="Dot style & circle eyes">
-    <img src="/images/usage/blade-dot-circle.svg" alt="Dot style and circle eyes Blade QR code" />
-  </Frame>
-  <Frame caption="Vertical gradient">
-    <img src="/images/usage/blade-gradient.svg" alt="Vertical gradient Blade QR code" />
-  </Frame>
-  <Frame caption="Custom eye colors">
-    <img src="/images/usage/blade-custom-eyes.svg" alt="Custom eye colors Blade QR code" />
-  </Frame>
-  <Frame caption="Logo overlay (Error correction H)">
-    <img src="/images/usage/logo-merged.svg" alt="Merged logo Blade QR code" />
-  </Frame>
-</CardGroup>
-
-## Passing extra HTML attributes
-
-Because `<x-qr-code>` is a standard Blade component, you can pass arbitrary HTML attributes. They are merged onto the root `<svg>` or `<img>` element, so you can add CSS classes, `id` attributes, inline styles, and data attributes freely:
-
-```blade
-<x-qr-code
-    data="https://example.com"
-    size="200"
-    class="mx-auto rounded shadow-md"
-    id="homepage-qr"
-    data-tracking="header"
-/>
-```
-
-## Format comparison
+Render QR codes directly inside HTML templates with automatic escaping, inline SVG output, and base64-encoded raster embedding across **PHP**, **Rust**, and **Go**.
 
 <Tabs>
-  <Tab title="SVG (recommended)">
-    SVG is the default format and the best choice for most templates:
+  <Tab title="PHP">
+    The `<x-qr-code>` (or `<x-qrcode>`) Blade component is the simplest way to display QR codes directly in your Blade templates. Pass your content as the `data` prop, add any styling options you need, and the component handles accessibility attributes, inline SVG rendering, and base64-encoded image embedding for PNG and WebP output.
 
-    - **Vector** — scales to any size without pixellation
-    - **Inline** — no extra HTTP request; the markup lives inside the HTML
-    - **Accessible** — `<title>` and `aria-label` are injected automatically
-    - **Styleable** — you can target the `<svg>` with CSS
+    <Tip>
+      Unlike calling the `QrCode` facade directly in Blade (`{!! !!}`), `<x-qr-code>` handles HTML escaping, accessibility markup, and binary-to-base64 conversion automatically.
+    </Tip>
+
+    ### Basic usage
 
     ```blade
-    <x-qr-code data="https://example.com" format="svg" size="200" />
+    <x-qr-code data="https://linkx.tr" />
     ```
 
+    When you omit `size` and `margin`, the component inherits its dimensions from `config/qrcode.php` (default size of `400` px and quiet-zone margin of `4` modules).
+
+    ### Available props
+
+    <ParamField path="data" type="string" required>
+      The payload to encode. This is the only required prop. Pass any string: a URL, plain text, a phone number, etc.
+    </ParamField>
+    <ParamField path="size" type="int | null" default="null">
+      Width and height of the QR code in pixels. Inherits `size` from `config/qrcode.php` when omitted (`400`).
+    </ParamField>
+    <ParamField path="format" type="string" default="svg">
+      Output format: `svg`, `png`, or `webp`. EPS is **not** supported in the Blade component.
+    </ParamField>
+    <ParamField path="color" type="string">
+      Foreground color as hex (`#ff0000`) or comma-separated RGB (`255,0,0`).
+    </ParamField>
+    <ParamField path="backgroundColor" type="string">
+      Background color. Accepts the same formats as `color`.
+    </ParamField>
+    <ParamField path="margin" type="int | null" default="null">
+      Quiet-zone margin around the QR code in module units. Inherits `margin` from `config/qrcode.php` (`4`).
+    </ParamField>
+    <ParamField path="style" type="string">
+      Module (dot) shape: `square`, `dot`, or `round`.
+    </ParamField>
+    <ParamField path="errorCorrection" type="string">
+      Error correction level: `L` (7%), `M` (15%), `Q` (25%), or `H` (30%).
+    </ParamField>
+    <ParamField path="encoding" type="string">
+      Character encoding for the payload, e.g. `UTF-8`.
+    </ParamField>
+    <ParamField path="eye" type="string">
+      Finder-pattern eye style: `square`, `circle`, or `pointy`.
+    </ParamField>
+    <ParamField path="gradient" type="string">
+      Gradient color pair as two hex or RGB values separated by `;` (e.g. `#0000ff;#ff0000`).
+    </ParamField>
+    <ParamField path="gradientType" type="string">
+      Direction of the gradient: `vertical`, `horizontal`, `diagonal`, `inverse_diagonal`, or `radial`.
+    </ParamField>
+    <ParamField path="merge" type="string">
+      Absolute file path to an image (e.g. a logo) to overlay at the center (`svg`, `png`, `webp`).
+    </ParamField>
+    <ParamField path="mergeString" type="string">
+      Raw binary image content to overlay at the center (`merge` takes precedence if both are set).
+    </ParamField>
+    <ParamField path="mergePercentage" type="float" default="0.2">
+      Merged image size as a fraction of the total QR code size (`0.3` = 30%).
+    </ParamField>
+    <ParamField path="eyeColor0 / eyeColor1 / eyeColor2" type="string">
+      Color(s) for finder eyes `0`, `1`, and `2` as one or two hex/RGB values separated by `;` (inner;outer).
+    </ParamField>
+
+    <Warning>
+      EPS format is not supported in the Blade component (`InvalidConfigurationException`). Use the [QrCode facade](/usage/facade) for EPS output.
+    </Warning>
+
+    ### Accessibility
+
+    - **SVG output** — injects a `<title>QR Code</title>` element inside `<svg>` and merges `role="img"` and `aria-label="QR Code"` onto the root element (translated via `__()`).
+    - **PNG / WebP output** — renders an `<img>` tag with `alt="QR Code"` and a `data:image/…;base64,…` src.
+
+    ### Examples
+
+    <CodeGroup>
+      ```blade Minimal
+      <x-qr-code data="https://linkx.tr" />
+      ```
+
+      ```blade Custom size & margin
+      <x-qr-code data="https://linkx.tr" size="250" margin="2" />
+      ```
+
+      ```blade Hex color
+      <x-qr-code data="https://linkx.tr" size="200" color="#0066cc" backgroundColor="#ffffff" />
+      ```
+
+      ```blade Dot style & circle eyes
+      <x-qr-code data="https://linkx.tr" size="250" style="dot" eye="circle" color="#333333" />
+      ```
+
+      ```blade PNG format
+      <x-qr-code data="https://linkx.tr" format="png" size="300" color="#ff0000" />
+      ```
+
+      ```blade Logo overlay (Error correction H)
+      <x-qr-code
+          data="https://linkx.tr"
+          size="300"
+          errorCorrection="H"
+          :merge="public_path('images/logo.png')"
+          mergePercentage="0.25"
+      />
+      ```
+
+      ```blade Gradient
+      <x-qr-code data="https://linkx.tr" size="300" gradient="#0000ff;#ff0000" gradientType="vertical" />
+      ```
+
+      ```blade Custom eye colors
+      <x-qr-code
+          data="https://linkx.tr"
+          size="300"
+          eyeColor0="#ff0000;#0000ff"
+          eyeColor1="#00aa00;#ffaa00"
+          eyeColor2="#aa00aa;#00aaaa"
+      />
+      ```
+    </CodeGroup>
+
+    ### Passing extra HTML attributes & Livewire
+
+    Arbitrary HTML attributes (`class`, `id`, `data-*`) are merged onto the root `<svg>` or `<img>` element, and `<x-qr-code>` works seamlessly inside Livewire and Alpine.js views:
+
+    ```blade
+    <x-qr-code
+        :data="$qrPayload"
+        size="200"
+        class="mx-auto rounded shadow-md"
+        id="homepage-qr"
+        data-tracking="header"
+    />
+    ```
+
+    ### Comparing the component to the facade
+
+    | | `<x-qr-code>` component | `QrCode` facade |
+    |---|---|---|
+    | Ideal for | Blade templates | Controllers, jobs, services |
+    | Escaping | Handled automatically | Use `{!! !!}` for SVG |
+    | Accessibility | Automatic `aria-label` / `role` | Manual |
+    | PNG/WebP in HTML | Inline base64 `<img>` | Raw binary (or `$qr->toHtml()`) |
+    | EPS support | ❌ Not supported | ✅ Supported |
   </Tab>
-  <Tab title="PNG">
-    PNG is a raster format rendered server-side and embedded as a base64 `data:` URI:
 
-    - Requires `ext-imagick` or `ext-gd` on the server
-    - Larger HTML payload than SVG due to base64 encoding
-    - Good when you need pixel-level control or a raster export
+  <Tab title="Rust">
+    `QrCodeServiceProvider` registers `qrcode(payload, **kwargs)` globally on MiniJinja's `ViewConfig`. It returns `Value::from_safe_string(...)` wrapping `QrCodeResult::to_view_html()` (inline `<svg>` for SVG, or `<img src="data:...;base64,..." />` for raster/EPS formats), so no `|safe` filter is required.
 
-    ```blade
-    <x-qr-code data="https://example.com" format="png" size="300" />
+    ### MiniJinja template usage
+
+    ```html resources/views/qr_page.html
+    <!-- Uses QrCodeConfig defaults from .env -->
+    <div id="default">{{ qrcode("https://linkx.tr") }}</div>
+
+    <!-- Customized PNG with brand color -->
+    <div id="png">{{ qrcode("https://linkx.tr", size=240, format="png", color="#0F5C54") }}</div>
+
+    <!-- Styled SVG with gradient -->
+    <div id="styled">
+      {{ qrcode("https://linkx.tr",
+        margin=2,
+        error_correction="H",
+        style="dot",
+        style_size=0.8,
+        eye="circle",
+        internal_eye="rounded",
+        bg="#ffffff",
+        gradient_start="#0F5C54",
+        gradient_end="#38bdf8",
+        gradient_type="diagonal"
+      ) }}
+    </div>
     ```
 
+    ### Supported keyword arguments
+
+    | Argument | Type | Notes |
+    |---|---|---|
+    | `size` | `u32` | Pixel width & height (`> 0`) |
+    | `margin` | `u32` | Quiet-zone margin in modules |
+    | `format` | `string` | `"svg"`, `"png"`, `"eps"`, `"webp"`, `"jpeg"` (`"jpg"`), `"bmp"` |
+    | `error_correction` | `string` | `"L"`, `"M"`, `"Q"`, `"H"` (or full names `"low"`..`"high"`) |
+    | `style` | `string` | `"square"`, `"dot"`, `"round"` |
+    | `style_size` | `f32` | Scale factor in `(0.0, 1.0]` for `dot` and `round` (can also be passed without `style`) |
+    | `eye` | `string` | `"square"`, `"circle"`, `"rounded"` (`"pointy"` also accepted) |
+    | `internal_eye` | `string` | `"square"`, `"circle"`, `"rounded"` (`"pointy"` also accepted) |
+    | `color` | `string` | Foreground color as hex (`"#RRGGBB"`, `"#RGB"`) or CSV (`"r,g,b[,a]"`) |
+    | `bg` / `background_color` | `string` | Background color as hex or CSV (`bg` takes precedence if both are passed) |
+    | `gradient_start` | `string` | Gradient start color (hex or CSV); must be paired with `gradient_end` |
+    | `gradient_end` | `string` | Gradient end color (hex or CSV); must be paired with `gradient_start` |
+    | `gradient_type` | `string` | `"vertical"` (default), `"horizontal"`, `"diagonal"`, `"inverse_diagonal"`, `"radial"`; requires both start & end |
+
+    <Warning>
+      Unknown keyword arguments or unpaired gradient options (`gradient_start` without `gradient_end`, or `gradient_type` without both) raise a MiniJinja `InvalidOperation` template error via `options.assert_all_used()`.
+    </Warning>
+
+    ### Converting `QrCodeResult` to `laravel::view::Html`
+
+    When building view context in Rust, convert any `QrCodeResult` into `laravel::view::Html` using `.to_view_html()` or `Html::from(result)`:
+
+    ```rust
+    use laravel::view::Html;
+    use linkxtr_qrcode::prelude::*;
+
+    let result = QrCode::quick("https://linkx.tr")?;
+    let html: Html = result.to_view_html();
+    let via_from: Html = result.into();
+    ```
   </Tab>
-  <Tab title="WebP">
-    WebP offers better compression than PNG at similar quality:
 
-    - Requires `ext-imagick`
-    - Embedded as a base64 `data:image/webp;base64,…` URI
-    - Useful when minimising payload size matters
+  <Tab title="Go">
+    `laravelqr.TemplateFuncs(gen)` returns an `html/template.FuncMap` exposing `qrcode(payload, opts...)`, returning `template.HTML` (inline `<svg>` for SVG with leading `<?xml ...?>` stripped, or `<img src="data:<mime>;base64,..." alt="QR Code" />` for raster/EPS formats). When using `laravelqr.Package()`, `{{ qrcode ... }}` is registered automatically on `app.ViewFuncs`.
 
-    ```blade
-    <x-qr-code data="https://example.com" format="webp" size="300" />
-    ```
+    ### `html/template` usage
 
+    Options can be passed as alternating key-value arguments or as a single `map[string]any` / `map[string]string`:
+
+    <CodeGroup>
+      ```html Laravel for Go template ({{ qrcode ... }})
+      <!-- Uses base generator defaults -->
+      <div class="qr-default">{{ qrcode .URL }}</div>
+
+      <!-- Alternating key-value pairs -->
+      <div class="qr-styled">
+        {{ qrcode .URL "size" 240 "format" "png" "style" "dot" "style_size" 0.8 "eye" "circle" "color" "#1e40af" }}
+      </div>
+
+      <!-- Gradient options -->
+      <div class="qr-gradient">
+        {{ qrcode .URL "gradient_start" "#0f5c54" "gradient_end" "#38bdf8" "gradient_type" "diagonal" }}
+      </div>
+      ```
+
+      ```go Standalone html/template (TemplateFuncs)
+      tpl := template.Must(
+          template.New("page").
+              Funcs(laravelqr.TemplateFuncs(qrcode.New().Size(200))).
+              Parse(`<div>{{ qrcode .URL "size" 240 "style" "dot" "color" "#1e40af" }}</div>`),
+      )
+      ```
+
+      ```go Pre-rendered Result.ToTemplateHTML()
+      package main
+
+      import (
+          "html/template"
+          "os"
+
+          qrcode "github.com/Linkxtr/laravel-qrcode-go"
+      )
+
+      func main() {
+          res, _ := qrcode.WithSize(240).Generate("https://linkx.tr")
+
+          tpl := template.Must(template.New("ticket").Parse(`<div class="qr">{{.QR}}</div>`))
+          _ = tpl.Execute(os.Stdout, map[string]any{
+              "QR": res.ToTemplateHTML(),
+          })
+      }
+      ```
+    </CodeGroup>
+
+    ### Supported option keys
+
+    | Option Key | Accepted Values | Notes |
+    |---|---|---|
+    | `size` | `int` or numeric string | Pixel width & height (`> 0`) |
+    | `margin` | `int` or numeric string | Quiet-zone margin in modules (`>= 0`) |
+    | `format` | `svg`, `png`, `eps`, `webp`, `jpeg` (`jpg`), `bmp` | Output format |
+    | `error_correction` | `L`, `M`, `Q`, `H` (or `low`..`high`) | Error correction level |
+    | `style` | `square`, `dot`, `round` | Data module shape |
+    | `style_size` | `float64` in `(0.0, 1.0]` | Module scale factor (can also be set without `style`) |
+    | `eye` | `square`, `circle`, `rounded` (`pointy`) | Outer finder eye shape |
+    | `internal_eye` | `square`, `circle`, `rounded` (`pointy`) | Inner 3x3 finder eye shape |
+    | `color` | `qrcode.ColorValue`, hex, or CSV | Foreground color |
+    | `bg` / `background_color` | `qrcode.ColorValue`, hex, or CSV | Background color (`bg` takes precedence if both are set) |
+    | `gradient_start` | Hex or CSV RGB color | Gradient start (must pair with `gradient_end`) |
+    | `gradient_end` | Hex or CSV RGB color | Gradient end (must pair with `gradient_start`) |
+    | `gradient_type` | `vertical`, `horizontal`, `diagonal`, `inverse_diagonal`, `radial` | Defaults to `vertical`; requires both start & end |
+
+    <Note>
+      `laravelqr.ToTemplateHTML(res)` is also available for converting a pre-generated `*qrcode.Result` into `template.HTML` (returns `""` if `res == nil`).
+    </Note>
   </Tab>
 </Tabs>
 
-## Using inside Livewire and Alpine
+## Rendered visual gallery
 
-The `<x-qr-code>` component works inside Livewire and Alpine.js views with no extra setup. Because the QR code is rendered server-side on every Livewire render cycle, keep `size` values moderate to avoid unnecessary CPU usage on frequent re-renders.
+Examples of inline SVG and raster QR codes produced with the styling options supported by the template helpers:
 
-```blade
-{{-- Inside a Livewire component view --}}
-<div>
-    <x-qr-code :data="$qrPayload" size="200" format="svg" />
-</div>
-```
-
-## Comparing the component to the facade
-
-|                  | `<x-qr-code>` component         | `QrCode` facade              |
-| ---------------- | ------------------------------- | ---------------------------- |
-| Ideal for        | Blade templates                 | Controllers, jobs, services  |
-| Escaping         | Handled automatically           | Use `{!! !!}` for SVG        |
-| Accessibility    | Automatic `aria-label` / `role` | Manual                       |
-| PNG/WebP in HTML | Inline base64 `<img>`           | Raw binary — handle manually |
-| EPS support      | ❌ Not supported                | ✅ Supported                 |
+<CardGroup cols={3}>
+  <Frame caption="Minimal default">
+    <img src="/images/usage/blade-minimal.svg" alt="Minimal QR code" />
+  </Frame>
+  <Frame caption="Hex color (#0066cc)">
+    <img src="/images/usage/blade-hex-blue.svg" alt="Hex color QR code" />
+  </Frame>
+  <Frame caption="Dot style & circle eyes">
+    <img src="/images/usage/blade-dot-circle.svg" alt="Dot style and circle eyes QR code" />
+  </Frame>
+  <Frame caption="Vertical gradient">
+    <img src="/images/usage/blade-gradient.svg" alt="Vertical gradient QR code" />
+  </Frame>
+  <Frame caption="Custom eye colors">
+    <img src="/images/usage/blade-custom-eyes.svg" alt="Custom eye colors QR code" />
+  </Frame>
+  <Frame caption="Logo overlay (Error correction H)">
+    <img src="/images/usage/logo-merged.svg" alt="Merged logo QR code" />
+  </Frame>
+</CardGroup>

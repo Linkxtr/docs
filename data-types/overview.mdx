@@ -1,67 +1,96 @@
 ---
-title: "QR Code Data Types Overview & Reference"
+title: "Structured Data Types Overview"
 sidebarTitle: "Overview"
-description: "Learn how Laravel QR Code data types encode structured information into standard QR payloads, with a guide to every available type."
+description: "Use all 12 built-in DataType payloads across PHP, Rust, and Go to encode WiFi, VCard, MeCard, Email, SMS, PhoneNumber, WhatsApp, Telegram, Geo, BTC, Ethereum, and CalendarEvent."
 ---
 
-Data types are purpose-built helpers that transform structured information — like a contact card, a cryptocurrency address, or a Wi-Fi credential — into the standardised QR payload format that scanner apps understand natively. Instead of assembling URI strings by hand, you call a named method and pass typed arguments; the package handles encoding, escaping, and spec compliance for you.
-
-Every data type method returns a `QrCodeResult`, which means you can chain rendering or saving calls directly onto the result without any intermediate steps.
-
-<Tip>
-  All data type methods return a `QrCodeResult` instance, so you can immediately render or save the output: `QrCode::Email('hi@example.com')->generate()` works just as well as storing the result first.
-</Tip>
-
-<Warning>
-  All data types validate their inputs strictly and throw typed exceptions on invalid values. Always wrap user-supplied input in a `try/catch` block to handle validation errors gracefully.
-
-```php
-use Linkxtr\QrCode\Facades\QrCode;
-use Linkxtr\QrCode\Exceptions\InvalidDataTypeArgumentException;
-
-try {
-    $qr = QrCode::Email($request->input('email'));
-} catch (InvalidDataTypeArgumentException $e) {
-    // Handle validation error
-}
-```
-
-</Warning>
+Every Linkxtr QR Code runtime ships with **12 built-in structured data types** that validate inputs and format standard QR payloads automatically (URI schemes, vCard 3.0, iCalendar, BIP-21, EIP-681, Wi-Fi, etc.), returning a rendered QR code result directly from the fluent builder.
 
 ## Available Data Types
 
 <CardGroup cols={2}>
   <Card title="Contact" icon="address-card" href="/data-types/contact">
-    Encode full contact details as a scannable vCard or MeCard that can be saved
-    directly to a phone's address book.
+    Encode full contact details as a scannable `VCard` (3.0) or `MeCard` that can be saved directly to an address book.
   </Card>
   <Card title="Communication" icon="message" href="/data-types/communication">
-    Pre-fill email drafts, phone dials, SMS messages, WhatsApp chats, and
-    Telegram profile links with a single scan.
+    Pre-fill `Email` drafts, `PhoneNumber` dials, `SMS` messages, `WhatsApp` chats, and `Telegram` profile links.
   </Card>
   <Card title="Payment" icon="bitcoin-sign" href="/data-types/payment">
-    Generate Bitcoin and Ethereum payment requests compatible with all major
-    crypto wallets.
+    Generate `BTC` (BIP-21) and `Ethereum` (EIP-681) cryptocurrency payment requests.
   </Card>
   <Card title="Other Types" icon="grid" href="/data-types/other">
-    Connect devices to Wi-Fi instantly, drop a pin on a map, or add a calendar
-    event — all with a scan.
+    Connect devices to `WiFi` instantly, encode `Geo` coordinates, or add a `CalendarEvent`.
   </Card>
 </CardGroup>
 
-## Quick Reference
+## Quick Reference Across Runtimes
 
-| Method                                   | Category      | Key Parameters                            |
-| ---------------------------------------- | ------------- | ----------------------------------------- |
-| `QrCode::VCard(array $config)`           | Contact       | `name`, `email`, `phone`, `company`, …    |
-| `QrCode::MeCard(string $name, …)`        | Contact       | `name`, `phone`, `email`, `url`, …        |
-| `QrCode::Email(string $address, …)`      | Communication | `address`, `subject`, `body`, `cc`, `bcc` |
-| `QrCode::PhoneNumber(string $phone)`     | Communication | E.164 phone number                        |
-| `QrCode::SMS(string $phoneNumber, …)`    | Communication | `phoneNumber`, `message`                  |
-| `QrCode::WhatsApp(string\|array …)`      | Communication | `number`, `message`                       |
-| `QrCode::Telegram(string $username)`     | Communication | Telegram username                         |
-| `QrCode::BTC(string $address, …)`        | Payment       | `address`, `amount`, `label`, `message`   |
-| `QrCode::Ethereum(string $address, …)`   | Payment       | `address`, `amount` in ETH                |
-| `QrCode::WiFi(array $credentials)`       | Other         | `ssid`, `encryption`, `password`          |
-| `QrCode::Geo(float $lat, float $lng, …)` | Other         | `latitude`, `longitude`, `name`           |
-| `QrCode::CalendarEvent(array $attrs)`    | Other         | `summary`, `start`, `end`, …              |
+| DataType | PHP (`QrCode::*`) | Rust (`QrCode::*`) | Go (`*qrcode.Generator.*`) | Output Format / URI Scheme |
+|---|---|---|---|---|
+| **VCard** | `QrCode::VCard([...])` | `qr.vcard(VCard::new(...))` | `gen.VCard(qrcode.NewVCard(...))` | `BEGIN:VCARD\r\nVERSION:3.0\r\n...` |
+| **MeCard** | `QrCode::MeCard($name, ...)` | `qr.mecard(MeCard::new(...))` | `gen.MeCard(qrcode.NewMeCard(...))` | `MECARD:N:<name>;...;;` |
+| **Email** | `QrCode::Email($addr, ...)` | `qr.email(Email::new(...))` | `gen.Email(qrcode.NewEmail(...))` | `mailto:<addr>[?subject=...&body=...]` |
+| **PhoneNumber** | `QrCode::PhoneNumber($phone)` | `qr.phone_number(PhoneNumber::new(...))` | `gen.PhoneNumber(qrcode.NewPhoneNumber(...))` | `tel:<phone>` |
+| **SMS** | `QrCode::SMS($phone, ...)` | `qr.sms(Sms::new(...))` | `gen.SMS(qrcode.NewSMS(...))` | `sms:<phone>[?body=...]` |
+| **WhatsApp** | `QrCode::WhatsApp($phone, ...)` | `qr.whatsapp(WhatsApp::new(...))` | `gen.WhatsApp(qrcode.NewWhatsApp(...))` | `https://wa.me/<digits>[?text=...]` |
+| **Telegram** | `QrCode::Telegram($user)` | `qr.telegram(Telegram::new(...))` | `gen.Telegram(qrcode.NewTelegram(...))` | `https://t.me/<username>` |
+| **BTC** | `QrCode::BTC($addr, $amt, ...)` | `qr.btc(Btc::new(...))` | `gen.BTC(qrcode.NewBTC(...))` | `bitcoin:<address>?amount=<amount>` |
+| **Ethereum** | `QrCode::Ethereum($addr, ...)` | `qr.ethereum(Ethereum::new(...))` | `gen.Ethereum(qrcode.NewEthereum(...))` | `ethereum:<address>[?amount=<amount>]` |
+| **WiFi** | `QrCode::WiFi([...])` | `qr.wifi(WiFi::new(...))` | `gen.WiFi(qrcode.NewWiFi(...))` | `WIFI:S:<ssid>;T:<enc>;[P:<pass>;];` |
+| **Geo** | `QrCode::Geo($lat, $lng, ...)` | `qr.geo(Geo::new(...))` | `gen.Geo(qrcode.NewGeo(...))` | `geo:<lat>,<lng>[?name=...]` |
+| **CalendarEvent** | `QrCode::CalendarEvent([...])` | `qr.calendar_event(CalendarEvent::new(...))` | `gen.CalendarEvent(qrcode.NewCalendarEvent(...))` | `BEGIN:VCALENDAR\r\nVERSION:2.0\r\n...` |
+
+## Validation & Error Handling
+
+All data types validate their inputs strictly and report typed errors when required fields are empty or malformed.
+
+<Tabs>
+  <Tab title="PHP">
+    In PHP, data type methods throw `InvalidDataTypeArgumentException` (or type-specific subclasses like `InvalidEmailArgumentException`).
+
+    ```php
+    use Linkxtr\QrCode\Exceptions\InvalidDataTypeArgumentException;
+    use Linkxtr\QrCode\Facades\QrCode;
+
+    try {
+        $qr = QrCode::Email($request->input('email'));
+    } catch (InvalidDataTypeArgumentException $e) {
+        // Handle validation error
+    }
+    ```
+  </Tab>
+
+  <Tab title="Rust">
+    Every built-in struct implements `DataType` and `std::fmt::Display`, and every `QrCode` fluent method accepts `impl Borrow<T>` (owned or `&T`). You can also call `qr.generate_data(&item)` or `qr.generate_data_cached(&item).await`. Invalid arguments return `QrCodeError::InvalidDataTypeArgument`.
+
+    ```rust
+    use linkxtr_qrcode::prelude::*;
+
+    match Email::new(user_input) {
+        Ok(email) => {
+            let qr = QrCode::with_size(300).email(&email)?;
+        }
+        Err(QrCodeError::InvalidDataTypeArgument { data_type, message }) => {
+            eprintln!("Invalid {data_type}: {message}");
+        }
+        Err(err) => return Err(err),
+    }
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    Every built-in builder is immutable, implements `qrcode.DataType` (`Payload() (string, error)`) and `fmt.Stringer`, and defers validation errors until `.Payload()` or `.GenerateData(...)` is called (returning wrapped `qrcode.ErrInvalidDataTypeArgument`).
+
+    ```go
+    email := qrcode.NewEmail(userInput)
+    res, err := qrcode.WithSize(300).Email(email)
+    if errors.Is(err, qrcode.ErrInvalidDataTypeArgument) {
+        // Handle invalid payload input
+    }
+    ```
+  </Tab>
+</Tabs>
+
+<Tip>
+  Need a custom structured payload? See [Custom DataTypes & Macros](/advanced/macros) for `QrCode::macro(...)` (PHP), `qrcode_datatype!` / `DataType` (Rust), and `qrcode.DataType` / `DataTypeFunc` (Go).
+</Tip>

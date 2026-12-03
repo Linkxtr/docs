@@ -1,251 +1,160 @@
 ---
-title: "Laravel QR Code Environment Variables Configuration Guide"
+title: "Environment Variables Configuration"
 sidebarTitle: "Environment Vars"
-description: "Configure QR code defaults via .env without publishing the config file — covers every supported environment variable and color format."
+description: "Configure QR code defaults via .env across PHP (QR_CODE_*), Rust (QRCODE_*), and Go (QRCODE_*)."
 ---
 
-Every option in `config/qrcode.php` reads from a corresponding environment variable, so you can control package-wide defaults through your `.env` file without publishing or editing any PHP config. This is ideal for twelve-factor apps, containerized deployments, and multi-environment setups where each environment needs different QR code settings.
-
-## All supported environment variables
-
-Add any of the following entries to your `.env` file. Omitting a variable leaves the built-in default in effect.
-
-```ini .env
-# ─── Output format ────────────────────────────────────────────────────────────
-# Accepted: svg | png | webp | eps
-# Default:  svg
-QR_CODE_FORMAT=svg
-
-# ─── Dimensions ───────────────────────────────────────────────────────────────
-# Size in pixels (integer)
-# Default: 400
-QR_CODE_SIZE=400
-
-# Quiet-zone margin in module units (integer)
-# Default: 4
-QR_CODE_MARGIN=4
-
-# ─── Colors ───────────────────────────────────────────────────────────────────
-# Foreground color
-# Accepted formats: "R,G,B" | "R,G,B,A" | "#RRGGBB"  (alpha 0–100)
-# Default: 0,0,0  (black)
-QR_CODE_COLOR="0,0,0"
-
-# Background color — same formats as QR_CODE_COLOR
-# Default: 255,255,255  (white)
-QR_CODE_BACKGROUND_COLOR="255,255,255"
-
-# ─── Error correction ─────────────────────────────────────────────────────────
-# Accepted: L | M | Q | H
-# Default:  M
-QR_CODE_ERROR_CORRECTION=M
-
-# ─── Encoding ─────────────────────────────────────────────────────────────────
-# Default: UTF-8
-QR_CODE_ENCODING=UTF-8
-
-# ─── Rendering backend ────────────────────────────────────────────────────────
-# Force GD even when Imagick is installed (true | false)
-# Default: false
-QR_CODE_FORCE_GD=false
-
-# ─── Caching ──────────────────────────────────────────────────────────────────
-# Enable QR code caching (true | false)
-# Default: false
-QR_CODE_CACHE_ENABLED=false
-
-# Cache Time-To-Live in seconds (e.g. 86400 = 24 hours)
-# Default: 86400
-QR_CODE_CACHE_TTL=86400
-
-# Cache store to use (null uses default cache store; e.g. redis, memcached)
-# Default: null
-QR_CODE_CACHE_STORE=
-```
-
-## Variable reference
-
-<ParamField path="QR_CODE_FORMAT" type="string" default="svg">
-  Sets the default image format for every generated QR code.
-
-| Value  | Notes                                                                   |
-| ------ | ----------------------------------------------------------------------- |
-| `svg`  | Vector format. Scales perfectly at any size. No image extension needed. |
-| `png`  | Raster — requires GD or Imagick                                         |
-| `webp` | Modern raster — requires GD or Imagick                                  |
-| `eps`  | Vector format for print. Image merging is not supported.                |
-
-```ini
-QR_CODE_FORMAT=png
-```
-
-</ParamField>
-
-<ParamField path="QR_CODE_SIZE" type="integer" default="400">
-  Sets the default pixel dimensions of the generated QR code. For `svg` and `eps` this controls the `viewBox` size; for `png` and `webp` it sets the actual pixel dimensions.
-
-```ini
-QR_CODE_SIZE=300
-```
-
-</ParamField>
-
-<ParamField path="QR_CODE_MARGIN" type="integer" default="4">
-  Sets the default quiet zone (blank border) around the QR code in module units. The QR code specification recommends a minimum of 4 for reliable scanning.
-
-```ini
-QR_CODE_MARGIN=2
-```
-
-</ParamField>
-
-<ParamField path="QR_CODE_COLOR" type="string" default="0,0,0">
-  Sets the default foreground (module) color. Three formats are accepted:
-
-| Format                             | Example value |
-| ---------------------------------- | ------------- |
-| RGB comma-separated                | `0,0,0`       |
-| RGBA comma-separated (alpha 0–100) | `0,0,0,100`   |
-| Hex                                | `#000000`     |
-
-```ini
-# Deep blue modules
-QR_CODE_COLOR=30,64,175
-
-# Red modules with full opacity
-QR_CODE_COLOR=255,0,0,100
-
-# Hex shorthand
-QR_CODE_COLOR=#1E40AF
-```
-
-</ParamField>
-
-<ParamField path="QR_CODE_BACKGROUND_COLOR" type="string" default="255,255,255">
-  Sets the default background color. Accepts the same three formats as `QR_CODE_COLOR`.
-
-```ini
-# Transparent background (PNG/WebP only)
-# Alpha 0 = fully transparent
-QR_CODE_BACKGROUND_COLOR=255,255,255,0
-
-# Light gray background
-QR_CODE_BACKGROUND_COLOR=243,244,246
-```
-
-</ParamField>
-
-<ParamField path="QR_CODE_ERROR_CORRECTION" type="string" default="M">
-  Sets the default Reed-Solomon error correction level.
-
-| Value | Recovery capacity | When to use                 |
-| ----- | ----------------- | --------------------------- |
-| `L`   | ~7 %              | Clean digital displays      |
-| `M`   | ~15 %             | General purpose (default)   |
-| `Q`   | ~25 %             | Printed materials           |
-| `H`   | ~30 %             | Codes with an embedded logo |
-
-```ini
-# Increase to H when merging a logo into the QR code
-QR_CODE_ERROR_CORRECTION=H
-```
-
-</ParamField>
-
-<ParamField path="QR_CODE_ENCODING" type="string" default="UTF-8">
-  Sets the default character encoding applied to the data payload before it is encoded. Only change this if you need a specific non-Unicode encoding supported by the underlying `bacon/bacon-qr-code` library.
-
-```ini
-QR_CODE_ENCODING=UTF-8
-```
-
-</ParamField>
-
-<ParamField path="QR_CODE_FORCE_GD" type="boolean" default="false">
-  When set to `true`, the package skips Imagick and renders raster images using PHP's GD extension, even when Imagick is available. Use this when your server installs Imagick but restricts it via security policies.
-
-```ini
-QR_CODE_FORCE_GD=true
-```
-
-  <Warning>
-    GD produces lower-quality raster output and lacks some color features available in Imagick. Keep this `false` in production unless you have a specific compatibility requirement.
-  </Warning>
-</ParamField>
-
-<ParamField path="QR_CODE_CACHE_ENABLED" type="boolean" default="false">
-  Enables or disables automatic caching of generated QR code results. When enabled, identical requests reuse cached output to eliminate duplicate rendering overhead.
-
-```ini
-QR_CODE_CACHE_ENABLED=true
-```
-</ParamField>
-
-<ParamField path="QR_CODE_CACHE_TTL" type="integer" default="86400">
-  Sets the cache time-to-live **in seconds**. The default is 86400 seconds (24 hours).
-
-```ini
-# Cache for 1 hour (3600 seconds)
-QR_CODE_CACHE_TTL=3600
-```
-</ParamField>
-
-<ParamField path="QR_CODE_CACHE_STORE" type="string" default="null">
-  Specifies the cache store to use for storing cached QR codes (e.g. `redis`, `memcached`, `database`, or `file`). When set to `null` or omitted, the package uses your default Laravel cache repository defined in `config/cache.php`.
-
-```ini
-# Use dedicated Redis cache store
-QR_CODE_CACHE_STORE=redis
-```
-</ParamField>
-
-
-## Environment-specific examples
-
-Use different defaults for local development vs. production without changing any PHP code:
-
-<CodeGroup>
-  ```ini .env (local)
-  QR_CODE_FORMAT=svg
-  QR_CODE_SIZE=200
-  QR_CODE_COLOR=107,114,128
-  QR_CODE_ERROR_CORRECTION=L
-  ```
-
-```ini .env.production
-QR_CODE_FORMAT=png
-QR_CODE_SIZE=400
-QR_CODE_COLOR=0,0,0
-QR_CODE_ERROR_CORRECTION=H
-QR_CODE_FORCE_GD=false
-```
-
-</CodeGroup>
-
-## Color format reference
-
-<Tip>
-  The `QR_CODE_COLOR` and `QR_CODE_BACKGROUND_COLOR` variables accept three interchangeable string formats. Choose whichever fits your workflow:
-
-| Format                 | `.env` value    | PHP config equivalent |
-| ---------------------- | --------------- | --------------------- |
-| RGB CSV                | `"255,0,0"`     | `[255, 0, 0]`         |
-| RGBA CSV (alpha 0–100) | `"255,0,0,100"` | `[255, 0, 0, 100]`    |
-| Hex                    | `"#FF0000"`     | —                     |
-
-When using **PHP arrays** directly in `config/qrcode.php` (after publishing the config), you can also write:
-
-```php
-'color' => [255, 0, 0],           // RGB
-'color' => [255, 0, 0, 50],       // RGBA — 50% opacity
-```
-
-</Tip>
+Configure package-wide defaults directly through `.env` across **PHP**, **Rust**, and **Go**.
 
 <Note>
-  Environment variables are read by `config/qrcode.php` at boot time. **You do
-  not need to publish the config file** to use env vars. The unpublished config
-  that ships with the package already calls `env('QR_CODE_*', ...)` for every
-  option. Publishing the config only adds the ability to set PHP array values
-  (such as `[R, G, B]`) directly in PHP, which is not possible in a `.env` file.
+  **Prefix difference:** PHP uses the `QR_CODE_*` prefix (matching `config/qrcode.php` with defaults `size=400`, `margin=4`, `error_correction=M`), while Rust and Go use the `QRCODE_*` prefix (with defaults `size=200`, `margin=1`, `error_correction=L`).
 </Note>
+
+<Tabs>
+  <Tab title="PHP">
+    Every option in `config/qrcode.php` reads from a `QR_CODE_*` environment variable, so you can control package-wide defaults through `.env` without publishing the config file.
+
+    ```ini .env
+    # Output format: svg | png | webp | eps
+    QR_CODE_FORMAT=svg
+
+    # Dimensions
+    QR_CODE_SIZE=400
+    QR_CODE_MARGIN=4
+
+    # Colors ("R,G,B" | "R,G,B,A" | "#RRGGBB", alpha 0–100)
+    QR_CODE_COLOR="0,0,0"
+    QR_CODE_BACKGROUND_COLOR="255,255,255"
+
+    # Error correction: L | M | Q | H
+    QR_CODE_ERROR_CORRECTION=M
+
+    # Character encoding
+    QR_CODE_ENCODING=UTF-8
+
+    # Force GD even when Imagick is installed (true | false)
+    QR_CODE_FORCE_GD=false
+
+    # Caching
+    QR_CODE_CACHE_ENABLED=false
+    QR_CODE_CACHE_TTL=86400
+    QR_CODE_CACHE_STORE=
+    ```
+
+    ### Variable reference
+
+    <ParamField path="QR_CODE_FORMAT" type="string" default="svg">
+      Sets the default image format: `svg`, `png`, `webp`, or `eps`.
+    </ParamField>
+    <ParamField path="QR_CODE_SIZE" type="integer" default="400">
+      Default pixel dimensions.
+    </ParamField>
+    <ParamField path="QR_CODE_MARGIN" type="integer" default="4">
+      Quiet-zone margin in module units.
+    </ParamField>
+    <ParamField path="QR_CODE_COLOR" type="string" default="0,0,0">
+      Foreground color as RGB CSV (`"0,0,0"`), RGBA CSV (`"0,0,0,100"`, alpha `0–100`), or hex (`"#1E40AF"`).
+    </ParamField>
+    <ParamField path="QR_CODE_BACKGROUND_COLOR" type="string" default="255,255,255">
+      Background color (same formats as `QR_CODE_COLOR`; e.g. `"255,255,255,0"` for transparent PNG/WebP).
+    </ParamField>
+    <ParamField path="QR_CODE_ERROR_CORRECTION" type="string" default="M">
+      Reed-Solomon error correction level (`L`, `M`, `Q`, `H`).
+    </ParamField>
+    <ParamField path="QR_CODE_ENCODING" type="string" default="UTF-8">
+      Character encoding passed to `bacon/bacon-qr-code`.
+    </ParamField>
+    <ParamField path="QR_CODE_FORCE_GD" type="boolean" default="false">
+      Forces PHP's GD extension even when `ext-imagick` is installed.
+    </ParamField>
+    <ParamField path="QR_CODE_CACHE_ENABLED" type="boolean" default="false">
+      Enables automatic caching of generated QR code results.
+    </ParamField>
+    <ParamField path="QR_CODE_CACHE_TTL" type="integer" default="86400">
+      Cache Time-To-Live in seconds (`86400` = 24 hours).
+    </ParamField>
+    <ParamField path="QR_CODE_CACHE_STORE" type="string" default="null">
+      Named Laravel cache store (e.g. `redis`, `memcached`, `file`). Uses default store when omitted.
+    </ParamField>
+  </Tab>
+
+  <Tab title="Rust">
+    `QrCodeServiceProvider` reads the following optional `QRCODE_*` environment variables from `.env` when building `QrCodeConfig`:
+
+    ```dotenv .env
+    QRCODE_FORMAT=svg
+    QRCODE_SIZE=300
+    QRCODE_MARGIN=2
+    QRCODE_ERROR_CORRECTION=H
+    QRCODE_CACHE_ENABLED=true
+    QRCODE_CACHE_TTL=3600
+    QRCODE_CACHE_STORE=redis
+    ```
+
+    ### Variable reference
+
+    | Variable | Default | Allowed Values / Notes |
+    |---|---|---|
+    | `QRCODE_FORMAT` | `svg` | `svg`, `png`, `eps`, `webp`, `jpeg` (`jpg`), `bmp` |
+    | `QRCODE_SIZE` | `200` | Output width and height in pixels (`u32 > 0`) |
+    | `QRCODE_MARGIN` | `1` | Quiet-zone margin in modules (`u32`) |
+    | `QRCODE_ERROR_CORRECTION` | `L` | `L`, `M`, `Q`, `H` (or `low`, `medium`, `quartile`, `high`) |
+    | `QRCODE_CACHE_ENABLED` | `false` | `true` or `false` — enables caching by default |
+    | `QRCODE_CACHE_TTL` | `86400` / `3600` | Cache TTL in seconds (`u64`). When unset, in-memory `QrCodeCache` defaults to `86400`s and `generate_cached()` defaults to `3600`s |
+    | `QRCODE_CACHE_STORE` | `None` | Named `laravel::cache` store for `generate_cached()` (uses default store when unset or blank) |
+
+    <Note>
+      If `QRCODE_SIZE` is `0` or `QRCODE_CACHE_STORE` is empty/whitespace, `QrCodeServiceProvider` ignores it and keeps the default value.
+    </Note>
+  </Tab>
+
+  <Tab title="Go">
+    `laravelqr.Package()` (via `laravelqr.NewFromEnv`) and `laravelqr.LoadConfigFromEnv` read these 7 optional `QRCODE_*` environment variables from `.env` (or `config.ReadEnv(config.Root())`):
+
+    ```dotenv .env
+    QRCODE_FORMAT=svg
+    QRCODE_SIZE=300
+    QRCODE_MARGIN=2
+    QRCODE_ERROR_CORRECTION=H
+    QRCODE_CACHE_ENABLED=true
+    QRCODE_CACHE_TTL=3600
+    QRCODE_CACHE_STORE=redis
+    ```
+
+    ### Variable reference
+
+    | Variable | Default | Allowed Values / Notes |
+    |---|---|---|
+    | `QRCODE_FORMAT` | `svg` | `svg`, `png`, `eps`, `webp`, `jpeg` (`jpg`), `bmp` |
+    | `QRCODE_SIZE` | `200` | Output width and height in pixels (integer `> 0`) |
+    | `QRCODE_MARGIN` | `1` | Quiet-zone margin in modules (integer `>= 0`) |
+    | `QRCODE_ERROR_CORRECTION` | `L` | `L`, `M`, `Q`, `H` (or `low`, `medium`, `quartile`, `high`) |
+    | `QRCODE_CACHE_ENABLED` | `false` | `true` or `false` — enables caching for `Generate` and `GenerateCached` |
+    | `QRCODE_CACHE_TTL` | `3600` | Non-negative integer seconds (e.g. `3600`) or Go duration string (e.g. `10m`, `1h`). When unset, `laravelqr.GenerateCached` defaults to `1h` and in-memory `qrcode.Cache` defaults to `24h` |
+    | `QRCODE_CACHE_STORE` | `""` | Named `go.laravel.com/cache` store (defaults to the default cache store when blank) |
+
+    ### Loading explicitly in Go
+
+    ```go
+    // Read from default config.ReadEnv(config.Root())
+    cfg, err := laravelqr.LoadConfigFromEnv()
+    gen, err := laravelqr.NewFromEnv()
+
+    // Or pass an explicit *config.Env
+    customEnv := config.NewEnv(map[string]string{
+    	"QRCODE_FORMAT":           "png",
+    	"QRCODE_SIZE":             "320",
+    	"QRCODE_MARGIN":           "2",
+    	"QRCODE_ERROR_CORRECTION": "H",
+    	"QRCODE_CACHE_ENABLED":    "true",
+    	"QRCODE_CACHE_TTL":        "15m",
+    	"QRCODE_CACHE_STORE":      "redis",
+    })
+    envGen, err := laravelqr.NewFromEnv(customEnv)
+    ```
+
+    <Note>
+      Invalid values (such as `QRCODE_SIZE=0`, negative `QRCODE_MARGIN`, or an unknown `QRCODE_FORMAT`) are aggregated in `env.Err()` and returned by `LoadConfigFromEnv`, `NewFromEnv`, and `laravelqr.Package().Register(...)`.
+    </Note>
+  </Tab>
+</Tabs>

@@ -20,11 +20,11 @@
       },
       {
         "href": "https://github.com/Linkxtr/linkxtr-qrcode",
-        "label": "Laravel for Rust"
+        "label": "Rust"
       },
       {
         "href": "https://github.com/Linkxtr/laravel-qrcode-go",
-        "label": "Laravel for Go"
+        "label": "Go"
       },
       {
         "href": "https://buymeacoffee.com/khaled.sadek",
@@ -35,7 +35,7 @@
   "navigation": {
     "tabs": [
       {
-        "tab": "Laravel Package",
+        "tab": "QR Code",
         "groups": [
           {
             "group": "Get Started",
@@ -86,11 +86,20 @@
               "advanced/migrating-from-simple-qrcode",
               "advanced/troubleshooting"
             ]
+          },
+          {
+            "group": "API Reference",
+            "pages": [
+              "api/generate",
+              "api/styling-methods",
+              "api/color-methods",
+              "api/data-type-methods"
+            ]
           }
         ]
       },
       {
-        "tab": "Filament Plugin",
+        "tab": "Filament QR Code",
         "groups": [
           {
             "group": "Get Started",
@@ -120,67 +129,67 @@
             ]
           }
         ]
-      },
-      {
-        "tab": "Laravel for Rust",
-        "groups": [
-          {
-            "group": "Get Started",
-            "pages": [
-              "rust/introduction",
-              "rust/installation",
-              "rust/quickstart"
-            ]
-          },
-          {
-            "group": "Guides & Reference",
-            "pages": [
-              "rust/styling-and-colors",
-              "rust/data-types",
-              "rust/laravel-integration",
-              "rust/release-notes"
-            ]
-          }
-        ]
-      },
-      {
-        "tab": "Laravel for Go",
-        "groups": [
-          {
-            "group": "Get Started",
-            "pages": [
-              "go/introduction",
-              "go/installation",
-              "go/quickstart"
-            ]
-          },
-          {
-            "group": "Guides & Reference",
-            "pages": [
-              "go/styling-and-colors",
-              "go/data-types",
-              "go/laravel-integration",
-              "go/release-notes"
-            ]
-          }
-        ]
-      },
-      {
-        "tab": "API Reference",
-        "groups": [
-          {
-            "group": "Core API",
-            "pages": [
-              "api/generate",
-              "api/styling-methods",
-              "api/color-methods",
-              "api/data-type-methods"
-            ]
-          }
-        ]
       }
     ]
   },
+  "redirects": [
+    {
+      "source": "/rust/introduction",
+      "destination": "/introduction"
+    },
+    {
+      "source": "/go/introduction",
+      "destination": "/introduction"
+    },
+    {
+      "source": "/rust/installation",
+      "destination": "/installation"
+    },
+    {
+      "source": "/go/installation",
+      "destination": "/installation"
+    },
+    {
+      "source": "/rust/quickstart",
+      "destination": "/quickstart"
+    },
+    {
+      "source": "/go/quickstart",
+      "destination": "/quickstart"
+    },
+    {
+      "source": "/rust/styling-and-colors",
+      "destination": "/customization/styling"
+    },
+    {
+      "source": "/go/styling-and-colors",
+      "destination": "/customization/styling"
+    },
+    {
+      "source": "/rust/data-types",
+      "destination": "/data-types/overview"
+    },
+    {
+      "source": "/go/data-types",
+      "destination": "/data-types/overview"
+    },
+    {
+      "source": "/rust/laravel-integration",
+      "destination": "/usage/facade"
+    },
+    {
+      "source": "/go/laravel-integration",
+      "destination": "/usage/facade"
+    },
+    {
+      "source": "/rust/release-notes",
+      "destination": "/introduction"
+    },
+    {
+      "source": "/go/release-notes",
+      "destination": "/introduction"
+    }
+  ],
   "background": {
     "decoration": "gradient"
   },

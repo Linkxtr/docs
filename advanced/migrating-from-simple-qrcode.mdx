@@ -4,6 +4,10 @@ sidebarTitle: "Migrating from simple-qrcode"
 description: "Step-by-step guide to migrate from simplesoftwareio/simple-qrcode or endroid/qr-code to linkxtr/laravel-qrcode — with side-by-side code comparisons and feature matrix."
 ---
 
+<Note>
+  This migration guide applies specifically to the **PHP** package (`linkxtr/laravel-qrcode`).
+</Note>
+
 If your application currently relies on `simplesoftwareio/simple-qrcode`, you are likely running into maintenance and compatibility concerns on modern PHP and Laravel versions. The `simple-qrcode` package has remained unmaintained since February 2021 and has not been tested or updated for PHP 8.3+ or modern Laravel releases, relies on mutable builder instances, and lacks modern vector styling features.
 
 `linkxtr/laravel-qrcode` is engineered as a modern, high-performance replacement. It maintains drop-in API compatibility for common generation calls while providing immutable builder safety, a native Blade component, an interactive Artisan CLI, WebP support, custom eye shapes, and 100% decode-verified scannability.

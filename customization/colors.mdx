@@ -1,207 +1,374 @@
 ---
-title: "QR Code Colors: RGB, CMYK & Gradients"
+title: "Colors: RGB, CMYK, Grayscale & Gradients"
 sidebarTitle: "Colors"
-description: "Set foreground and background colors using RGB, CMYK, or grayscale models. Add gradients and per-eye color overrides for fully branded Laravel QR codes."
+description: "Configure RGB/RGBA (hex & CSV), CMYK, Grayscale, all 5 GradientTypes, and per-eye color overrides across PHP, Rust, and Go."
 ---
 
-The Laravel QR Code package supports three color models — RGB, CMYK, and grayscale — plus gradients and individual per-eye color overrides. Every color method is chainable, so you can combine them freely before calling `generate()`.
+Every Linkxtr QR Code runtime supports three color models — **RGB** (with alpha), **CMYK**, and **Grayscale** — along with **5 directional gradients** and **per-eye color overrides**.
 
-## RGB (Default)
+## RGB & Alpha (Default)
 
-RGB is the default color model. Pass red, green, and blue values on a **0–255** scale to `color()` and `backgroundColor()`.
+RGB channels use `0..255` and the optional alpha channel uses **`0..100`** (`100` = fully opaque, `0` = fully transparent).
 
-```php
-use Linkxtr\QrCode\Facades\QrCode;
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    use Linkxtr\QrCode\Facades\QrCode;
 
-// Red foreground, white background
-QrCode::color(220, 38, 38)
-    ->backgroundColor(255, 255, 255)
-    ->generate('https://example.com');
-```
+    // Red foreground, white background
+    QrCode::color(220, 38, 38)
+        ->backgroundColor(255, 255, 255)
+        ->generate('https://linkx.tr');
 
-<Frame caption="Red foreground (220, 38, 38) on white background">
-  <img src="/images/colors/rgb-red.svg" alt="RGB red QR code" />
-</Frame>
+    // Semi-transparent blue foreground (alpha 60/100) on light gray background
+    QrCode::color(30, 64, 175, 60)
+        ->backgroundColor(241, 245, 249)
+        ->generate('https://linkx.tr');
+    ```
+  </Tab>
 
-### RGB with Alpha
+  <Tab title="Rust">
+    `Rgb` supports constructors (`Rgb::new`, `Rgb::with_alpha`), 3/6-char hex (`Rgb::from_hex`), CSV (`Rgb::from_csv`), generic `Rgb::parse` / `FromStr`, and conversions (`to_hex`, `to_css`, `to_cmyk`, `to_gray`):
 
-Add a fourth argument to include an **alpha (transparency) channel**. The scale is **0–100**, where `100` is fully opaque and `0` is fully transparent.
+    ```rust
+    use std::str::FromStr;
+    use linkxtr_qrcode::prelude::*;
 
-```php
-// Semi-transparent blue foreground with alpha channel (60) on light gray background
-QrCode::color(30, 64, 175, 60)
-    ->backgroundColor(241, 245, 249)
-    ->generate('https://example.com');
-```
+    let solid = Rgb::new(30, 64, 175);
+    let translucent = Rgb::with_alpha(30, 64, 175, 75)?;
 
-<Warning>
-  Alpha values use a **0–100 scale**, not the 0–255 scale you may be used to
-  from CSS or image editors. The package converts this to the correct internal
-  representation automatically.
-</Warning>
+    let hex6 = Rgb::from_hex("#ff5600")?;
+    let hex3 = Rgb::from_hex("f50")?; // expands to #ff5500
+    let csv = Rgb::from_csv("10, 20, 30, 50")?;
+    let parsed = Rgb::parse("#0f5c54")?;
+    let from_str = Rgb::from_str("255,86,0")?;
 
-<Frame caption="Semi-transparent blue foreground with alpha channel (60) on light gray background">
-  <img src="/images/colors/rgba-semi-transparent.svg" alt="RGBA semi-transparent QR code" />
-</Frame>
+    let qr = QrCode::with_size(300)
+        .color(translucent)
+        .background_color(Rgb::new(241, 245, 249))
+        .generate("https://linkx.tr")?;
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    `RGB` supports `NewRGB`, `NewRGBA`, `ParseHex` (3/6/8-char hex), `ParseRGB` (hex or CSV), and conversions (`ToHex`, `ToCSS`, `ToCMYK`, `ToGray`):
+
+    ```go
+    solid := qrcode.NewRGB(30, 64, 175)
+    translucent, err := qrcode.NewRGBA(30, 64, 175, 75) // Alpha in 0..100
+
+    hex6, err := qrcode.ParseHex("#ff5600")
+    hex3, err := qrcode.ParseHex("f50")       // Expands to #ff5500
+    hex8, err := qrcode.ParseHex("#1e40af80") // 8-digit hex with alpha converted to 0..100
+    csv, err := qrcode.ParseRGB("10, 20, 30, 50")
+
+    res, err := qrcode.WithSize(300).
+    	Color(translucent).
+    	BackgroundColor(qrcode.NewRGB(241, 245, 249)).
+    	Generate("https://linkx.tr")
+    ```
+  </Tab>
+</Tabs>
+
+<CardGroup cols={2}>
+  <Frame caption="Red foreground (220, 38, 38) on white background">
+    <img src="/images/colors/rgb-red.svg" alt="RGB red QR code" />
+  </Frame>
+  <Frame caption="Semi-transparent blue foreground with alpha channel (60)">
+    <img src="/images/colors/rgba-semi-transparent.svg" alt="RGBA semi-transparent QR code" />
+  </Frame>
+</CardGroup>
 
 ## CMYK
 
-Switch to CMYK mode by calling `cmyk()` before `color()`. All four channel values use a **0–100** scale (percentage).
+CMYK channels use a **`0..100`** percentage scale. In Rust and Go, EPS output emits native PostScript `setcmykcolor` operators when using CMYK.
 
-```php
-// Call cmyk() first, then set C / M / Y / K values
-QrCode::cmyk()
-    ->color(0, 100, 100, 0)      // pure red in CMYK
-    ->backgroundColor(0, 0, 0, 0) // white in CMYK
-    ->generate('https://example.com');
-```
+<Tabs>
+  <Tab title="PHP">
+    Call `cmyk()` before `color()` and `backgroundColor()`, or switch back with `rgb()`:
 
-<Note>
-  Gradients are only available in RGB mode. Calling `gradient()` while in CMYK
-  mode is not supported.
-</Note>
+    ```php
+    QrCode::cmyk()
+        ->color(0, 100, 100, 0)      // pure red in CMYK
+        ->backgroundColor(0, 0, 0, 0) // white in CMYK
+        ->generate('https://linkx.tr');
 
-You can switch back to RGB at any point by calling `rgb()`.
+    // Switch back to RGB for background
+    QrCode::cmyk()
+        ->color(100, 50, 0, 10)
+        ->rgb()
+        ->backgroundColor(255, 255, 255)
+        ->generate('https://linkx.tr');
+    ```
+  </Tab>
 
-```php
-QrCode::cmyk()
-    ->color(100, 50, 0, 10)
-    ->rgb() // switch back to RGB for the background
-    ->backgroundColor(255, 255, 255)
-    ->generate('https://example.com');
-```
+  <Tab title="Rust">
+    `Cmyk` channels (`c`, `m`, `y`, `k`, and alpha `a`) validate `0..=100`. Calling `.cmyk()` switches `ColorModel::Cmyk` and converts existing colors:
+
+    ```rust
+    let fg = Cmyk::new(0, 85, 100, 0)?;
+    let bg = Cmyk::with_alpha(0, 0, 0, 0, 100)?;
+
+    let eps = QrCode::with_format(Format::Eps)
+        .size(400)
+        .cmyk()
+        .color(fg)
+        .background_color(bg)
+        .generate("https://linkx.tr")?;
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    `CMYK` validates `C`, `M`, `Y`, `K`, and `A` in `0..100`. Calling `.CMYK()` switches `ColorModelCMYK`:
+
+    ```go
+    fg, _ := qrcode.NewCMYK(0, 85, 100, 0)
+    bg, _ := qrcode.NewCMYKA(0, 0, 0, 0, 100)
+
+    eps, err := qrcode.WithFormat(qrcode.FormatEPS).
+    	Size(400).
+    	CMYK().
+    	Color(fg).
+    	BackgroundColor(bg).
+    	Generate("https://linkx.tr")
+    ```
+  </Tab>
+</Tabs>
 
 ## Grayscale
 
-Use `gray()` for a one-call shorthand that sets both foreground and (optionally) background to shades of gray. The scale is **0–100**, where `0` is black and `100` is white.
+Grayscale uses **`0`** (black) to **`100`** (white). When the background is omitted, it defaults to `100` (white). In Rust and Go, EPS output emits native `setgray` PostScript operators.
 
-```php
-// Dark gray foreground, light gray background
-QrCode::gray(20, 92)->generate('https://example.com');
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    // Dark gray foreground (20), light gray background (92)
+    QrCode::gray(20, 92)->generate('https://linkx.tr');
 
-// Black foreground, white background (defaults)
-QrCode::gray(0)->generate('https://example.com');
-```
+    // Black foreground, white background (default)
+    QrCode::gray(0)->generate('https://linkx.tr');
+    ```
+  </Tab>
 
-- **First argument** — foreground shade (0 = black, 100 = white).
-- **Second argument** — background shade. Defaults to `100` (white) when omitted.
+  <Tab title="Rust">
+    ```rust
+    // Foreground 15% gray, default white (100) background
+    let qr_gray = QrCode::with_size(240).gray(15, None);
+
+    // Foreground 20% gray, 95% light-gray background
+    let qr_custom_gray = QrCode::with_size(240).gray(20, Some(95));
+
+    // Or construct Gray directly
+    let gray_val = Gray::with_alpha(25, 90)?;
+    let rgb_qr = QrCode::new().rgb().color(gray_val);
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    ```go
+    // Foreground 15% gray, default white (100) background
+    grayQR := qrcode.WithSize(240).Gray(15)
+
+    // Foreground 20% gray, 95% light-gray background
+    customGrayQR := qrcode.WithSize(240).Gray(20, 95)
+
+    // Or construct Gray directly and switch back to RGB
+    grayVal, _ := qrcode.NewGrayA(25, 90)
+    rgbQR := qrcode.New().RGB().Color(grayVal)
+    ```
+  </Tab>
+</Tabs>
 
 <Frame caption="Grayscale: dark gray foreground (20) with light gray background (92)">
   <img src="/images/colors/grayscale.svg" alt="Grayscale QR code" />
 </Frame>
 
-## Gradients
+## Gradients (`GradientType`)
 
-Apply a two-color gradient to the QR code foreground with `gradient()`. Provide start and end colors as RGB arrays or hex strings, then choose a direction.
+Apply a two-stop foreground gradient across all 5 supported gradient types:
 
-```php
-// Vertical gradient: blue → red
-QrCode::gradient([0, 0, 255], [255, 0, 0], 'vertical')
-    ->generate('https://example.com');
+| Value | PHP | Rust | Go | Direction / Geometry |
+|---|---|---|---|---|
+| `vertical` | `'vertical'` / `GradientType::VERTICAL` | `GradientType::Vertical` | `qrcode.GradientVertical` | Top-to-bottom linear gradient |
+| `horizontal` | `'horizontal'` / `GradientType::HORIZONTAL` | `GradientType::Horizontal` | `qrcode.GradientHorizontal` | Left-to-right linear gradient |
+| `diagonal` | `'diagonal'` / `GradientType::DIAGONAL` | `GradientType::Diagonal` | `qrcode.GradientDiagonal` | Top-left to bottom-right linear gradient |
+| `inverse_diagonal` | `'inverse_diagonal'` / `GradientType::INVERSE_DIAGONAL` | `GradientType::InverseDiagonal` | `qrcode.GradientInverseDiagonal` | Bottom-left to top-right linear gradient |
+| `radial` | `'radial'` / `GradientType::RADIAL` | `GradientType::Radial` | `qrcode.GradientRadial` | Center-outward radial gradient |
 
-// Horizontal gradient: green → purple
-QrCode::gradient([34, 197, 94], [168, 85, 247], 'horizontal')
-    ->generate('https://example.com');
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    // Accepts RGB arrays or hex strings (RGB mode only)
+    QrCode::gradient([0, 0, 255], [255, 0, 0], 'vertical')
+        ->generate('https://linkx.tr');
 
-// Diagonal gradient
-QrCode::gradient([255, 165, 0], [255, 0, 128], 'diagonal')
-    ->generate('https://example.com');
-```
+    QrCode::gradient('#6366f1', '#ec4899', 'radial')
+        ->generate('https://linkx.tr');
+    ```
 
-### Gradient Types
+    <Warning>
+      Gradients are only available in **RGB mode**. In PHP, raster gradients require `ext-imagick`.
+    </Warning>
+  </Tab>
 
-| Value              | Direction                        |
-| ------------------ | -------------------------------- |
-| `vertical`         | Top to bottom                    |
-| `horizontal`       | Left to right                    |
-| `diagonal`         | Top-left to bottom-right         |
-| `inverse_diagonal` | Top-right to bottom-left         |
-| `radial`           | Radiates outward from the center |
+  <Tab title="Rust">
+    ```rust
+    let svg = QrCode::with_size(320)
+        .gradient(
+            Rgb::from_hex("#6366f1")?,
+            Rgb::from_hex("#ec4899")?,
+            GradientType::Radial,
+        )
+        .generate("https://linkx.tr")?;
+    ```
 
-<Warning>
-  Gradients are only available in **RGB mode**. Using `gradient()` after calling
-  `cmyk()` is not supported.
-</Warning>
+    <Note>
+      Gradients render natively in SVG and are preserved when rasterizing to `Png`, `Webp`, `Jpeg`, and `Bmp` via `resvg`.
+    </Note>
+  </Tab>
+
+  <Tab title="Go">
+    ```go
+    start, _ := qrcode.ParseHex("#6366f1")
+    end, _ := qrcode.ParseHex("#ec4899")
+
+    res, err := qrcode.WithSize(320).
+    	Gradient(start, end, qrcode.GradientRadial).
+    	Generate("https://linkx.tr")
+    ```
+
+    <Note>
+      Gradients render natively in `FormatSVG` and are evaluated per pixel in raster formats (`FormatPNG`, `FormatWEBP`, `FormatJPEG`, `FormatBMP`).
+    </Note>
+  </Tab>
+</Tabs>
 
 <CardGroup cols={3}>
-  <Frame caption="Vertical gradient (top to bottom)">
+  <Frame caption="Vertical gradient">
     <img src="/images/colors/gradient-vertical.svg" alt="Vertical gradient QR code" />
   </Frame>
-  <Frame caption="Horizontal gradient (left to right)">
+  <Frame caption="Horizontal gradient">
     <img src="/images/colors/gradient-horizontal.svg" alt="Horizontal gradient QR code" />
   </Frame>
-  <Frame caption="Diagonal gradient (top-left to bottom-right)">
+  <Frame caption="Diagonal gradient">
     <img src="/images/colors/gradient-diagonal.svg" alt="Diagonal gradient QR code" />
   </Frame>
-  <Frame caption="Inverse diagonal (top-right to bottom-left)">
+  <Frame caption="Inverse diagonal">
     <img src="/images/colors/gradient-inverse-diagonal.svg" alt="Inverse diagonal gradient QR code" />
   </Frame>
-  <Frame caption="Radial gradient (center outward)">
+  <Frame caption="Radial gradient">
     <img src="/images/colors/gradient-radial.svg" alt="Radial gradient QR code" />
   </Frame>
 </CardGroup>
 
 ## Per-Eye Color Overrides
 
-Override the color of any individual eye with `eyeColor()`. Each QR code has three positional eyes indexed `0`, `1`, and `2`.
+Override the outer ring and inner 3x3 marker colors independently for each of the three corner finder eyes (`0`, `1`, `2`). Per-eye overrides take precedence over gradients on those eyes.
 
-```php
-// eyeColor(index, innerColor, outerColor)
-QrCode::eyeColor(0, [220, 38, 38], [30, 64, 175])  // eye 0: red inner, blue outer
-    ->eyeColor(1, [22, 163, 74], [126, 34, 206])    // eye 1: green inner, purple outer
-    ->eyeColor(2, [245, 158, 11], [15, 118, 110])   // eye 2: amber inner, teal outer
-    ->generate('https://example.com');
-```
+<Tabs>
+  <Tab title="PHP">
+    In PHP, `eyeColor($eyeNumber, $inner, $outer = null)` takes the **inner** color first and optional **outer** color second, with indices `0` (top-left), `1` (top-right), `2` (bottom-left):
 
-- **Index** — `0` (top-left), `1` (top-right), `2` (bottom-left).
-- **Inner color** — color of the small inner marker square.
-- **Outer color** — color of the outer frame. Omit this argument to apply the inner color to both parts.
+    ```php
+    QrCode::eyeColor(0, [220, 38, 38], [30, 64, 175])  // eye 0: red inner, blue outer
+        ->eyeColor(1, [22, 163, 74], [126, 34, 206])    // eye 1: green inner, purple outer
+        ->eyeColor(2, [245, 158, 11], [15, 118, 110])   // eye 2: amber inner, teal outer
+        ->generate('https://linkx.tr');
+    ```
 
-```php
-// Same color for both inner and outer parts of eye 0
-QrCode::eyeColor(0, [220, 38, 38])->generate('https://example.com');
-```
+    <Warning>
+      In PHP, custom eye colors require `ext-imagick` for raster PNG/WebP output (SVG and EPS work without Imagick).
+    </Warning>
+  </Tab>
 
-<Warning>
-  Custom eye colors require the `ext-imagick` PHP extension when generating
-  raster formats like PNG. The GD fallback supports the default foreground
-  color only — calling `eyeColor()` without Imagick installed throws a
-  `MissingExtensionException`. SVG and EPS output are unaffected and work
-  without Imagick.
-</Warning>
+  <Tab title="Rust">
+    In Rust, `eye_color(eye_number, outer, inner)` takes the **outer** color first and optional `Option<Rgb>` **inner** color second, with indices `0` (top-left), `1` (bottom-left), `2` (top-right). Passing `> 2` records `QrCodeError::InvalidEyeNumber`.
+
+    ```rust
+    let qr = QrCode::with_size(300)
+        .eye_color(0, Rgb::new(239, 68, 68), Some(Rgb::new(153, 27, 27)))
+        .eye_color(1, Rgb::new(16, 185, 129), None) // outer & inner share color
+        .eye_color(2, Rgb::new(59, 130, 246), Some(Rgb::new(30, 64, 175)))
+        .generate("https://linkx.tr")?;
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    In Go, `EyeColor(eyeNumber, outer, inner...)` takes the **outer** color first and optional variadic **inner** color second, with indices `0` (top-left), `1` (bottom-left), `2` (top-right). Indices outside `0..2` record `qrcode.ErrInvalidEyeNumber`.
+
+    ```go
+    res, err := qrcode.WithSize(300).
+    	EyeColor(0, qrcode.NewRGB(239, 68, 68), qrcode.NewRGB(153, 27, 27)).
+    	EyeColor(1, qrcode.NewRGB(16, 185, 129)). // outer & inner share color
+    	EyeColor(2, qrcode.NewRGB(59, 130, 246), qrcode.NewRGB(30, 64, 175)).
+    	Generate("https://linkx.tr")
+    ```
+  </Tab>
+</Tabs>
 
 <Frame caption="Per-eye custom color overrides for all three corner positional eyes">
   <img src="/images/colors/eye-colors-three.svg" alt="Per-eye colors QR code" />
 </Frame>
 
-## Complete Color Example
+## Complete Branded Example
 
-Chain color options with style and format options to build a fully branded QR code.
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    use Linkxtr\QrCode\Facades\QrCode;
 
-```php
-use Linkxtr\QrCode\Facades\QrCode;
+    $qr = QrCode::format('png')
+        ->size(400)
+        ->style('dot')
+        ->eye('circle')
+        ->gradient([99, 102, 241], [236, 72, 153], 'diagonal')
+        ->backgroundColor(255, 255, 255)
+        ->eyeColor(0, [99, 102, 241], [30, 27, 75])
+        ->eyeColor(1, [99, 102, 241], [30, 27, 75])
+        ->eyeColor(2, [99, 102, 241], [30, 27, 75])
+        ->generate('https://linkx.tr');
+    ```
+  </Tab>
 
-$qr = QrCode::format('png')
-    ->size(400)
-    ->style('dot')
-    ->eye('circle')
-    ->gradient([99, 102, 241], [236, 72, 153], 'diagonal')
-    ->backgroundColor(255, 255, 255)
-    ->eyeColor(0, [99, 102, 241], [30, 27, 75])
-    ->eyeColor(1, [99, 102, 241], [30, 27, 75])
-    ->eyeColor(2, [99, 102, 241], [30, 27, 75])
-    ->generate('https://example.com');
-```
+  <Tab title="Rust">
+    ```rust
+    use linkxtr_qrcode::prelude::*;
+
+    let outer = Rgb::new(30, 27, 75);
+    let inner = Rgb::new(99, 102, 241);
+
+    let qr = QrCode::with_format(Format::Png)
+        .size(400)
+        .style(Style::Dot, None)
+        .eye(EyeStyle::Circle)
+        .gradient(Rgb::new(99, 102, 241), Rgb::new(236, 72, 153), GradientType::Diagonal)
+        .background_color(Rgb::new(255, 255, 255))
+        .eye_color(0, outer, Some(inner))
+        .eye_color(1, outer, Some(inner))
+        .eye_color(2, outer, Some(inner))
+        .generate("https://linkx.tr")?;
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    ```go
+    outer := qrcode.NewRGB(30, 27, 75)
+    inner := qrcode.NewRGB(99, 102, 241)
+
+    res, err := qrcode.WithFormat(qrcode.FormatPNG).
+    	Size(400).
+    	Style(qrcode.StyleDot).
+    	Eye(qrcode.EyeCircle).
+    	Gradient(qrcode.NewRGB(99, 102, 241), qrcode.NewRGB(236, 72, 153), qrcode.GradientDiagonal).
+    	BackgroundColor(qrcode.NewRGB(255, 255, 255)).
+    	EyeColor(0, outer, inner).
+    	EyeColor(1, outer, inner).
+    	EyeColor(2, outer, inner).
+    	Generate("https://linkx.tr")
+    ```
+  </Tab>
+</Tabs>
 
 <Frame caption="Complete branded QR code with diagonal gradient, circle eyes, and per-eye color accents">
   <img src="/images/colors/complete-color-example.svg" alt="Complete color example QR code" />
 </Frame>
-
-<CardGroup cols={2}>
-  <Card title="Styling" icon="brush" href="/customization/styling">
-    Set module shape, eye style, size, margin, and output format.
-  </Card>
-  <Card title="Image Merge" icon="image" href="/customization/image-merge">
-    Embed a logo or image into the center of your QR code.
-  </Card>
-</CardGroup>

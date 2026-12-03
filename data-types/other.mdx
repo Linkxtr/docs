@@ -1,229 +1,159 @@
 ---
-title: "WiFi, Geo & Calendar Event QR Codes"
+title: "WiFi, Geo & CalendarEvent QR Codes"
 sidebarTitle: "Other Types"
-description: "Generate QR codes for instant WiFi login, geographic coordinates, and iCalendar events using the WiFi, Geo, and CalendarEvent data types."
+description: "Generate QR codes for instant WiFi login, geographic coordinates (Geo), and iCalendar events (CalendarEvent) across PHP, Rust, and Go."
 ---
 
-The remaining built-in data types cover three everyday use cases that don't fit neatly into contact or communication categories: connecting a device to a wireless network, dropping a pin on a map, and adding a calendar event — all with a single scan.
-
----
+The remaining built-in data types cover connecting a device to a wireless network (`WiFi`), dropping a pin on a map (`Geo`), and adding an iCalendar event (`CalendarEvent`).
 
 ## WiFi
 
-`QrCode::WiFi()` produces a `WIFI:` scheme payload that iOS and Android camera apps parse natively. Scanning the code connects the device to the network without the user having to type the password.
-
-### Signature
-
-```php
-QrCode::WiFi(array $credentials)
-```
-
-<ParamField body="ssid" type="string" required>
-  The network SSID. Must not be empty.
-</ParamField>
-
-<ParamField body="encryption" type="string">
-  The security protocol: `WEP`, `WPA`, `WPA2`, `WPA3`, or `NOPASS`. `WPA2` and
-  `WPA3` are both normalised to `WPA` in the payload (as per the spec). Omit
-  this key to let the package infer `WPA` when a password is provided, or
-  `NOPASS` for open networks.
-</ParamField>
-
-<ParamField body="password" type="string">
-  The network password. Omit for open (`NOPASS`) networks. Passing a password
-  alongside `NOPASS` throws an `InvalidWiFiArgumentException`.
-</ParamField>
-
-<ParamField body="hidden" type="boolean">
-  Set to `true` if the network SSID is hidden. Defaults to `false`.
-</ParamField>
+Produces a `WIFI:S:<ssid>;T:<enc>;[P:<pass>;][H:true;];` payload that iOS and Android cameras parse natively. `.encryption(...)` accepts `"WEP"`, `"WPA"`, `"WPA2"`, `"WPA3"`, or `"NOPASS"` (`WPA2` and `WPA3` normalize to `WPA` per the Wi-Fi QR specification; providing a password with `NOPASS` returns an invalid argument error).
 
 <Warning>
-  **WEP is deprecated and insecure.** It is supported only for compatibility
-  with legacy hardware. Use `WPA` or `WPA2` for all new deployments.
+  **WEP is deprecated and insecure.** Use `WPA` or `WPA2` for all new deployments.
 </Warning>
 
-### Examples
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    use Linkxtr\QrCode\Facades\QrCode;
 
-```php
-use Linkxtr\QrCode\Facades\QrCode;
+    // WPA2 network
+    $qr = QrCode::WiFi([
+        'ssid'       => 'OfficeNet',
+        'encryption' => 'WPA2',
+        'password'   => 's3cr3t',
+        'hidden'     => false,
+    ]);
 
-// WPA2 network (most common)
-$qr = QrCode::WiFi([
-    'ssid'       => 'OfficeNetwork',
-    'encryption' => 'WPA2',
-    'password'   => 's3cur3P@ssw0rd',
-]);
+    // Open network — no password
+    $open = QrCode::WiFi([
+        'ssid'       => 'GuestWifi',
+        'encryption' => 'NOPASS',
+    ]);
+    ```
+  </Tab>
 
-// Open network — no password
-$qr = QrCode::WiFi([
-    'ssid'       => 'GuestWifi',
-    'encryption' => 'NOPASS',
-]);
+  <Tab title="Rust">
+    ```rust
+    use linkxtr_qrcode::prelude::*;
 
-// Hidden SSID
-$qr = QrCode::WiFi([
-    'ssid'       => 'HiddenNetwork',
-    'encryption' => 'WPA',
-    'password'   => 'mypassword',
-    'hidden'     => true,
-]);
+    let wifi = WiFi::new("OfficeNet")?
+        .encryption("WPA2")?
+        .password("s3cr3t")?
+        .hidden(false);
 
-// Render as a 400 px PNG for printing on a sign
-echo QrCode::WiFi([
-    'ssid'       => 'CafeWifi',
-    'encryption' => 'WPA',
-    'password'   => 'welcome2025',
-])->format('png')->size(400)->generate();
-```
+    let payload: String = wifi.payload()?;
+    let svg = QrCode::with_size(300).wifi(&wifi)?;
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    ```go
+    wifi := qrcode.NewWiFi("OfficeNet").
+    	Encryption("WPA2").
+    	Password("s3cr3t").
+    	Hidden(false)
+
+    payload, err := wifi.Payload()
+    res, err := qrcode.WithSize(300).WiFi(wifi)
+    ```
+  </Tab>
+</Tabs>
 
 ---
 
 ## Geo
 
-`QrCode::Geo()` produces a `geo:` URI (RFC 5870). Scanning it opens the device's default maps application with a pin at the specified coordinates and an optional location name.
+Produces a `geo:<lat>,<lng>[?name=...]` URI (RFC 5870). Latitude must be within `-90..=90` and longitude within `-180..=180`.
 
-### Signature
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    use Linkxtr\QrCode\Facades\QrCode;
 
-```php
-QrCode::Geo(
-    float   $latitude,
-    float   $longitude,
-    ?string $name = null,
-)
-```
+    $qr = QrCode::Geo(30.0444, 31.2357, 'Cairo');
+    ```
+  </Tab>
 
-<ParamField body="latitude" type="float" required>
-  Decimal latitude between `-90` and `90`. Values outside this range throw an
-  `InvalidGeoArgumentException`.
-</ParamField>
+  <Tab title="Rust">
+    ```rust
+    use linkxtr_qrcode::prelude::*;
 
-<ParamField body="longitude" type="float" required>
-  Decimal longitude between `-180` and `180`. Values outside this range throw an
-  `InvalidGeoArgumentException`.
-</ParamField>
+    let geo = Geo::new(30.0444, 31.2357)?.name("Cairo");
+    let qr = QrCode::with_size(300).geo(geo)?;
+    ```
+  </Tab>
 
-<ParamField body="name" type="string">
-  An optional human-readable place name appended as a `name` query parameter.
-</ParamField>
-
-### Examples
-
-```php
-use Linkxtr\QrCode\Facades\QrCode;
-
-// Coordinates only
-$qr = QrCode::Geo(37.7749, -122.4194);
-
-// With a place name
-$qr = QrCode::Geo(37.7749, -122.4194, 'San Francisco City Hall');
-
-// Eiffel Tower
-$qr = QrCode::Geo(48.858370, 2.294481, 'Eiffel Tower');
-
-// Render inline
-echo QrCode::Geo(51.5074, -0.1278, 'London')->size(300)->generate();
-
-// Save as PNG
-QrCode::Geo(40.7128, -74.0060, 'New York City')
-    ->format('png')
-    ->size(400)
-    ->generate(storage_path('app/qrcodes/nyc.png'));
-```
+  <Tab title="Go">
+    ```go
+    res, err := qrcode.WithSize(300).Geo(qrcode.NewGeo(30.0444, 31.2357).Name("Cairo"))
+    ```
+  </Tab>
+</Tabs>
 
 ---
 
 ## CalendarEvent
 
-`QrCode::CalendarEvent()` produces an iCalendar (RFC 5545) `VCALENDAR` payload. Scanning it prompts the device to add the event to the user's calendar with all details pre-filled.
-
-### Signature
-
-```php
-QrCode::CalendarEvent(array $attributes)
-```
-
-<ParamField body="summary" type="string" required>
-  The event title. Must not be empty.
-</ParamField>
-
-<ParamField body="start" type="Carbon|DateTimeInterface|string|int" required>
-  The event start date and time. Accepts a `Carbon` instance, any
-  `DateTimeInterface`, a parseable date string, or a Unix timestamp integer.
-</ParamField>
-
-<ParamField body="end" type="Carbon|DateTimeInterface|string|int" required>
-  The event end date and time. Must be strictly after `start`; otherwise an
-  `InvalidCalendarEventArgumentException` is thrown.
-</ParamField>
-
-<ParamField body="description" type="string">
-  An optional longer description of the event.
-</ParamField>
-
-<ParamField body="location" type="string">
-  An optional event location string.
-</ParamField>
+Produces an iCalendar (RFC 5545) `VCALENDAR` / `VEVENT` payload. Enforces a non-empty `summary` and `end > start`.
 
 <Note>
-  Per RFC 5545, the `DTSTAMP` field is set to the **current UTC timestamp**
-  every time the payload is serialised. This means generating a QR code for the
-  same event twice will produce different binary outputs and the result **cannot
-  be strictly cached** by content hash. If you need a stable, reproducible QR
-  code, generate it once, save the result to disk, and serve the saved file.
+  Per RFC 5545, `DTSTAMP` defaults to the current UTC timestamp at serialization time unless deterministic timestamps/UIDs are handled, so two separate generations may differ in bytes. If you need a reproducible asset, generate once and save to disk.
 </Note>
 
-### Examples
+<Tabs>
+  <Tab title="PHP">
+    Accepts `Carbon`, any `DateTimeInterface`, a parseable date string, or a Unix timestamp integer. All timestamps are converted to UTC.
 
-```php
-use Carbon\Carbon;
-use Linkxtr\QrCode\Facades\QrCode;
+    ```php
+    use Carbon\Carbon;
+    use Linkxtr\QrCode\Facades\QrCode;
 
-// Basic event
-$qr = QrCode::CalendarEvent([
-    'summary' => 'Team Stand-up',
-    'start'   => Carbon::create(2025, 9, 1, 9, 0, 0, 'America/New_York'),
-    'end'     => Carbon::create(2025, 9, 1, 9, 30, 0, 'America/New_York'),
-]);
+    $qr = QrCode::CalendarEvent([
+        'summary'     => 'Release Party',
+        'description' => 'linkxtr/laravel-qrcode launch',
+        'location'    => 'Online',
+        'start'       => Carbon::create(2026, 12, 1, 18, 0, 0, 'UTC'),
+        'end'         => Carbon::create(2026, 12, 1, 20, 0, 0, 'UTC'),
+    ]);
+    ```
+  </Tab>
 
-// Full event with description and location
-$qr = QrCode::CalendarEvent([
-    'summary'     => 'Laracon US 2025',
-    'description' => 'The official Laravel conference. Join us for talks, workshops, and networking.',
-    'location'    => 'Nashville, TN, USA',
-    'start'       => Carbon::create(2025, 8, 27, 9, 0, 0, 'America/Chicago'),
-    'end'         => Carbon::create(2025, 8, 28, 17, 0, 0, 'America/Chicago'),
-]);
+  <Tab title="Rust">
+    `CalendarEvent::new(summary, start, end)` accepts `CalendarTimestamp`, `i64` Unix seconds, `std::time::SystemTime`, or ISO-8601 / compact iCalendar strings (`YYYY-MM-DD`, `YYYY-MM-DD HH:MM:SS[+HH:MM|Z]`, `YYYYMMDDTHHMMSSZ`):
 
-// Using a date string instead of Carbon
-$qr = QrCode::CalendarEvent([
-    'summary' => 'Project Deadline',
-    'start'   => '2025-10-31 08:00:00',
-    'end'     => '2025-10-31 09:00:00',
-]);
+    ```rust
+    use linkxtr_qrcode::prelude::*;
 
-// Render inline
-echo QrCode::CalendarEvent([
-    'summary' => 'Coffee Chat',
-    'start'   => Carbon::now()->addDay()->setTime(10, 0),
-    'end'     => Carbon::now()->addDay()->setTime(10, 30),
-])->size(400)->generate();
+    let event = CalendarEvent::new(
+        "Release Party",
+        "2026-12-01T18:00:00Z",
+        "2026-12-01T20:00:00Z",
+    )?
+    .description("linkxtr-qrcode v0.1.0 launch")
+    .location("Online")
+    .uid("release-party-2026");
 
-// Save to disk — do this once and cache the file path, not the QR payload
-QrCode::CalendarEvent([
-    'summary'  => 'Laracon US 2025',
-    'location' => 'Nashville, TN',
-    'start'    => Carbon::create(2025, 8, 27, 9, 0, 0, 'America/Chicago'),
-    'end'      => Carbon::create(2025, 8, 28, 17, 0, 0, 'America/Chicago'),
-])->format('png')
-  ->size(500)
-  ->generate(storage_path('app/qrcodes/laracon-2025.png'));
-```
+    let qr = QrCode::with_size(300).calendar_event(event)?;
+    ```
+  </Tab>
 
-<Tip>
-  All timestamps are converted to UTC before being written into the payload,
-  regardless of the timezone on the `Carbon` instance you pass in. Pass
-  timezone-aware `Carbon` objects (e.g. `Carbon::create(...,
-  'America/Chicago')`) to ensure the event appears at the correct local time on
-  the recipient's device.
-</Tip>
+  <Tab title="Go">
+    `qrcode.NewCalendarEvent(summary, start, end)` accepts `time.Time`, `int` / `int64` Unix seconds, `qrcode.CalendarTimestamp`, or RFC 3339 / ISO-8601 / `YYYY-MM-DD` / `YYYYMMDDTHHMMSSZ` strings:
+
+    ```go
+    event := qrcode.NewCalendarEvent(
+    	"Release Party",
+    	"2026-12-01T18:00:00Z",
+    	"2026-12-01T20:00:00Z",
+    ).
+    	Description("laravel-qrcode-go v0.1.0 launch").
+    	Location("Online").
+    	UID("release-party-2026")
+
+    res, err := qrcode.WithSize(300).CalendarEvent(event)
+    ```
+  </Tab>
+</Tabs>

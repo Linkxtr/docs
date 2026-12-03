@@ -1,183 +1,394 @@
 ---
-title: "Generate Your First QR Code in a Laravel Application"
+title: "Quickstart: Generate Your First QR Code"
 sidebarTitle: "Quickstart"
-description: "Generate a working QR code in under five minutes using the QrCode facade, Blade component, or Artisan CLI — pick the approach that fits your workflow."
+description: "Generate a working QR code in under five minutes across PHP, Rust, and Go — in route handlers, templates, files on disk, and the CLI."
 ---
 
-Once you've [installed the package](/installation), you can generate a QR code in a single line. Choose the approach that best fits where you need it: a controller, a Blade template, or a terminal session.
+Once you've [installed the package](/installation), you can generate a QR code in a single call. Pick your workflow below across **PHP**, **Rust**, and **Go**.
+
+## 1. Return a QR code from a route or handler
 
 <Tabs>
-<Tab title="Blade Component">
-    The `<x-qr-code>` component is the simplest way to embed a QR code in a template. It handles SVG injection and accessibility attributes automatically.
+  <Tab title="PHP">
+    Use the `QrCode` facade anywhere PHP runs — controllers, jobs, service classes, or commands. `generate()` returns a `QrCodeResult` that implements `Stringable` and `Responsable`.
 
-    ```blade
-    {{-- Minimal usage — renders a 100px SVG --}}
-    <x-qr-code data="https://example.com" />
+    ```php app/Http/Controllers/QrCodeController.php
+    use Illuminate\Http\Response;
+    use Linkxtr\QrCode\Facades\QrCode;
+    use Linkxtr\QrCode\Support\QrCodeResult;
+
+    // Option A: Return QrCodeResult directly (implements Responsable)
+    public function show(): QrCodeResult
+    {
+        return QrCode::size(300)->generate('https://linkx.tr');
+    }
+
+    // Option B: Build a manual HTTP Response
+    public function showManual(): Response
+    {
+        $svg = QrCode::size(300)->generate('https://linkx.tr');
+
+        return response((string) $svg, 200)
+            ->header('Content-Type', 'image/svg+xml');
+    }
+    ```
+  </Tab>
+
+  <Tab title="Rust">
+    Inject `Inject<QrCode>` into any async route handler and return `QrCodeResult`. Because `QrCodeResult` implements `laravel::http::IntoResponse`, Laravel for Rust automatically sets the `Content-Type`, `ETag`, and `Cache-Control` headers:
+
+    ```rust src/main.rs
+    use std::process::ExitCode;
+
+    use laravel::Application;
+    use laravel::container::Inject;
+    use laravel::routing::Router;
+    use linkxtr_qrcode::prelude::*;
+
+    async fn qr_handler(qr: Inject<QrCode>) -> laravel::Result<QrCodeResult> {
+        let result = qr
+            .size(300)
+            .color(Rgb::from_hex("#1e40af").map_err(anyhow::Error::from)?)
+            .error_correction(ErrorCorrectionLevel::High)
+            .generate("https://linkx.tr")
+            .map_err(anyhow::Error::from)?;
+
+        Ok(result)
+    }
+
+    fn web(route: &mut Router) {
+        route.get("/qr", qr_handler);
+    }
+
+    fn main() -> ExitCode {
+        Application::configure()
+            .with_providers(|providers| {
+                providers.add(QrCodeServiceProvider);
+            })
+            .with_routing(|routing, _| {
+                routing.web(web);
+            })
+            .run()
+    }
     ```
 
-    **Common options:**
+    <Tip>
+      `QrCode` is **immutable** — calling `.size(300)` or `.color(...)` clones the builder for that request without mutating the container's shared singleton.
+    </Tip>
+  </Tab>
+
+  <Tab title="Go">
+    Use `qrcode.New()` in standalone `net/http` handlers with `res.ServeHTTP(w, r)` — or `laravelqr.Handler` / `laravelqr.Response` in **Laravel for Go** (`go.laravel.com`). Both set `Content-Type`, strong SHA-256 `ETag`, `Cache-Control`, and conditional `304 Not Modified` responses.
+
+    <CodeGroup>
+      ```go Laravel for Go (laravelqr.Handler)
+      route.Get("/qr", laravelqr.Handler(qrcode.New().Size(280), func(r *web.Request) (string, error) {
+          return "https://linkx.tr", nil
+      }))
+      ```
+
+      ```go net/http (Standalone)
+      package main
+
+      import (
+          "log"
+          "net/http"
+
+          qrcode "github.com/Linkxtr/laravel-qrcode-go"
+      )
+
+      func main() {
+          base := qrcode.New().Size(280).Format(qrcode.FormatPNG)
+
+          http.HandleFunc("/qr", func(w http.ResponseWriter, r *http.Request) {
+              target := r.URL.Query().Get("url")
+              if target == "" {
+                  target = "https://linkx.tr"
+              }
+
+              res, err := base.Generate(target)
+              if err != nil {
+                  http.Error(w, err.Error(), http.StatusBadRequest)
+                  return
+              }
+
+              // Writes Content-Type, ETag, Cache-Control, and 304 Not Modified automatically
+              res.ServeHTTP(w, r)
+          })
+
+          log.Fatal(http.ListenAndServe(":8080", nil))
+      }
+      ```
+    </CodeGroup>
+
+    <Tip>
+      `*qrcode.Generator` is **immutable** and concurrency-safe. Every setter returns a deep-cloned `*qrcode.Generator`, and configuration errors (like `Size(0)`) are returned when `.Generate(...)` or `.Err()` is checked.
+    </Tip>
+  </Tab>
+</Tabs>
+
+## 2. Render in templates & views
+
+<Tabs>
+  <Tab title="PHP">
+    The `<x-qr-code>` (or `<x-qrcode>`) Blade component handles inline SVG injection, base64 `<img>` embedding for PNG/WebP, and accessibility attributes automatically:
 
     ```blade
+    {{-- Minimal usage — renders a 400px SVG (from config) --}}
+    <x-qr-code data="https://linkx.tr" />
+
+    {{-- Common options --}}
     <x-qr-code
-        data="https://example.com"
+        data="https://linkx.tr"
         size="300"
         format="svg"
         color="#1a56db"
         background-color="#ffffff"
         margin="2"
     />
-    ```
 
-    **Generate a PNG embedded as a base64 data URI:**
-
-    ```blade
+    {{-- Generate a PNG embedded as a base64 data URI --}}
     <x-qr-code
-        data="https://example.com"
+        data="https://linkx.tr"
         format="png"
         size="400"
     />
-    ```
 
-    <Note>
-      When `format` is `svg`, the component injects the SVG inline (including an accessible `<title>` and `role="img"`). When `format` is `png` or `webp`, it renders an `<img>` tag with a base64 `src` attribute — no file needs to be written to disk.
-    </Note>
-
-    **Pass extra HTML attributes directly:**
-
-    Any attributes not recognized as component props are forwarded to the rendered element:
-
-    ```blade
+    {{-- Forward extra HTML attributes --}}
     <x-qr-code
-        data="https://example.com"
+        data="https://linkx.tr"
         size="200"
         class="rounded shadow"
         id="product-qr"
     />
     ```
 
-    <Tip>
-      Both `<x-qr-code>` and `<x-qrcode>` (no hyphen) are registered. Use whichever naming convention matches your project style.
-    </Tip>
-
-  </Tab>
-  <Tab title="Facade">
-    Use the `QrCode` facade anywhere PHP runs — controllers, jobs, service classes, or commands.
-
-    ```php
-    use Linkxtr\QrCode\Facades\QrCode;
-
-    // Generate an SVG string (default format)
-    $svg = QrCode::generate('https://example.com');
-    ```
-
-    `generate()` returns a `QrCodeResult` object. The object casts to a string automatically. You can echo it directly or pass it to a response.
-
-    **Return an SVG response from a controller:**
-
-    ```php
-    use Illuminate\Http\Response;
-    use Linkxtr\QrCode\Facades\QrCode;
-
-    public function show(): Response
-    {
-        $svg = QrCode::size(300)->generate('https://example.com');
-
-        return response((string) $svg, 200)
-            ->header('Content-Type', 'image/svg+xml');
-    }
-    ```
-
-    **Save a PNG to disk:**
-
-    ```php
-    QrCode::format('png')
-        ->size(400)
-        ->generate('https://example.com', storage_path('app/qrcodes/site.png'));
-    ```
-
-    **Render inline SVG in a Blade template:**
+    If calling the `QrCode` facade directly inside Blade, use `{!! !!}` so SVG tags aren't HTML-escaped:
 
     ```blade
-    {{-- Use {!! !!} to output raw (unescaped) SVG markup --}}
-    {!! QrCode::size(200)->generate('https://example.com') !!}
+    {!! QrCode::size(200)->generate('https://linkx.tr') !!}
+    ```
+  </Tab>
+
+  <Tab title="Rust">
+    `QrCodeServiceProvider` registers the `qrcode(...)` MiniJinja template function globally. It returns a safe HTML string (inline `<svg>` for SVG, or `<img src="data:...;base64,..." />` for raster/EPS formats), so no `|safe` filter is required:
+
+    ```html resources/views/ticket.html
+    <!-- Uses QrCodeConfig defaults from .env -->
+    <div class="qr-box">
+      {{ qrcode("https://linkx.tr") }}
+    </div>
+
+    <!-- Customized PNG with brand colors -->
+    <div class="qr-badge">
+      {{ qrcode("https://linkx.tr", size=240, format="png", color="#0F5C54") }}
+    </div>
+
+    <!-- Styled SVG with gradient -->
+    <div class="qr-styled">
+      {{ qrcode("https://linkx.tr", style="dot", eye="circle", gradient_start="#0F5C54", gradient_end="#38bdf8", gradient_type="diagonal") }}
+    </div>
+    ```
+
+    When building view data in Rust, convert any `QrCodeResult` into `laravel::view::Html` with `.to_view_html()` or `Html::from(result)`:
+
+    ```rust
+    use laravel::view::Html;
+    use linkxtr_qrcode::prelude::*;
+
+    let result = QrCode::with_size(240).generate("https://linkx.tr")?;
+    let html: Html = result.to_view_html();
+    let html_from: Html = result.into();
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    Embed QR codes in Go `html/template` views using `laravelqr.TemplateFuncs(gen)` (registered automatically by `laravelqr.Package()`) or `res.ToTemplateHTML()`:
+
+    <CodeGroup>
+      ```html Go Template ({{ qrcode ... }})
+      <div>{{ qrcode .URL }}</div>
+      <div>{{ qrcode .URL "size" 240 "style" "dot" "color" "#1e40af" }}</div>
+      ```
+
+      ```go Result.ToTemplateHTML()
+      package main
+
+      import (
+          "html/template"
+          "os"
+
+          qrcode "github.com/Linkxtr/laravel-qrcode-go"
+      )
+
+      func main() {
+          res, _ := qrcode.WithSize(240).Generate("https://linkx.tr")
+
+          tpl := template.Must(template.New("ticket").Parse(`<div class="qr">{{.QR}}</div>`))
+          _ = tpl.Execute(os.Stdout, map[string]any{
+              "QR": res.ToTemplateHTML(),
+          })
+      }
+      ```
+    </CodeGroup>
+  </Tab>
+</Tabs>
+
+## 3. Save a QR code to disk
+
+<Tabs>
+  <Tab title="PHP">
+    Pass a file path as the second argument to `generate()`, or call `saveToFile()` on a `QrCodeResult`:
+
+    ```php
+    use Linkxtr\QrCode\Facades\QrCode;
+
+    // Generate and save in one call
+    QrCode::format('png')
+        ->size(400)
+        ->generate('https://linkx.tr', storage_path('app/qrcodes/site.png'));
+
+    // Or generate first, then save
+    $result = QrCode::size(300)->generate('https://linkx.tr');
+    $result->saveToFile(storage_path('app/qrcodes/site.svg'));
     ```
 
     <Warning>
-      Always use `{!! ... !!}` — not `{{ ... }}` — when rendering SVG output in Blade. The double-curly syntax HTML-escapes the string, which breaks the SVG tags.
+      The target directory must already exist and be writable; otherwise `CannotWriteFileException` is thrown.
     </Warning>
-
   </Tab>
 
-  <Tab title="Artisan CLI">
-    Use `php artisan qr:generate` to create QR codes from the terminal — useful for build scripts, deployment hooks, or quick ad-hoc exports.
+  <Tab title="Rust">
+    Write any generated `QrCodeResult` directly to a file with `save_to_file()`, or combine generation and writing with `generate_to_file()`:
 
-    **Interactive mode** — run without arguments and follow the prompts:
+    ```rust
+    use linkxtr_qrcode::prelude::*;
+
+    // Generate and save in one call
+    QrCode::with_size(400)
+        .format(Format::Png)
+        .generate_to_file("https://linkx.tr", "public/qr.png")?;
+
+    // Or generate first, inspect/serve, then save
+    let result = QrCode::with_size(300).generate("https://linkx.tr")?;
+    result.save_to_file("public/qr.svg")?;
+    ```
+
+    <Warning>
+      The parent directory (such as `public/`) must already exist and be writable; otherwise `save_to_file()` returns `QrCodeError::CannotWriteFile`.
+    </Warning>
+  </Tab>
+
+  <Tab title="Go">
+    Write any generated `*qrcode.Result` to disk with `res.SaveToFile(path)`, or generate and write in a single call with `gen.GenerateToFile(payload, path)`:
+
+    ```go
+    // Generate first, then save
+    res, err := qrcode.WithSize(300).Generate("https://linkx.tr")
+    if err != nil {
+        log.Fatal(err)
+    }
+    if err := res.SaveToFile("public/qr.svg"); err != nil {
+        log.Fatal(err)
+    }
+
+    // Or generate and save in one call
+    _, err = qrcode.WithSize(400).
+        Format(qrcode.FormatPNG).
+        GenerateToFile("https://linkx.tr", "public/qr.png")
+    ```
+
+    <Warning>
+      The parent directory (for example `public/`) must already exist; otherwise `SaveToFile` returns `qrcode.ErrCannotWriteFile`.
+    </Warning>
+  </Tab>
+</Tabs>
+
+## 4. Generate from the CLI
+
+<Tabs>
+  <Tab title="PHP">
+    Use `php artisan qr:generate` in interactive mode (no arguments) or non-interactive scripting mode:
 
     ```bash
+    # Interactive guided prompts
     php artisan qr:generate
-    ```
 
-    **Non-interactive mode** — pass data and flags directly:
+    # Print SVG to stdout
+    php artisan qr:generate "https://linkx.tr"
 
-    ```bash
-    php artisan qr:generate "https://example.com" --output=public/qr.svg
-    ```
-
-    **All available options:**
-
-    ```bash
-    php artisan qr:generate "https://example.com" \
-      --output=public/qr.svg \
-      --format=svg \
-      --size=400 \
-      --color=0,0,0 \
-      --backgroundColor=255,255,255 \
-      --errorCorrection=M \
-      --margin=4
-    ```
-
-    | Flag | Short | Description | Default |
-    |---|---|---|---|
-    | `--output` | `-O` | File path to save the QR code. Omit to print to console. | — |
-    | `--format` | `-F` | Output format: `svg`, `png`, `webp`, `eps` | `svg` |
-    | `--size` | `-S` | Size in pixels | `400` |
-    | `--color` | `-C` | Foreground color as `R,G,B` or `R,G,B,A` (alpha 0–100) | `0,0,0` |
-    | `--backgroundColor` | `-B` | Background color as `R,G,B` or `R,G,B,A` | `255,255,255` |
-    | `--errorCorrection` | `-E` | Error correction level: `L`, `M`, `Q`, `H` | `M` |
-    | `--margin` | `-M` | Quiet-zone margin around the QR code | `4` |
-
-    <Note>
-      CLI flags use camelCase (`--errorCorrection`, `--backgroundColor`) while the config file uses snake_case (`error_correction`, `background_color`). Keep this in mind when translating config values to shell commands.
-    </Note>
-
-    **Print SVG to the console (no file saved):**
-
-    ```bash
-    php artisan qr:generate "https://example.com"
-    ```
-
-    **Generate a PNG with a custom color:**
-
-    ```bash
-    php artisan qr:generate "https://example.com" \
+    # Save a styled PNG to disk
+    php artisan qr:generate "https://linkx.tr" \
       --output=public/qr.png \
       --format=png \
-      --color=58,94,255
+      --size=400 \
+      --color=58,94,255 \
+      --errorCorrection=H \
+      --margin=2
     ```
+  </Tab>
 
+  <Tab title="Rust">
+    Run the built-in `qrcode:generate` command to output SVG/EPS directly to stdout or write any supported format to a file:
+
+    ```bash
+    # Print SVG directly to stdout
+    cargo run -- qrcode:generate "https://linkx.tr" --size 240 --color "#1e40af"
+
+    # Save a styled PNG with a gradient and centered logo
+    cargo run -- qrcode:generate "https://linkx.tr" \
+      --output public/qr.png \
+      --format png \
+      --size 400 \
+      --margin 2 \
+      --error-correction H \
+      --style dot \
+      --eye circle \
+      --gradient-start "#0f5c54" \
+      --gradient-end "#38bdf8" \
+      --gradient-type diagonal \
+      --merge assets/logo.png \
+      --merge-percentage 0.2
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    When `laravelqr.Package()` (or `laravelqr.RegisterCommands`) is registered in your Laravel for Go app, run `qrcode:generate` from the terminal:
+
+    ```bash
+    # Output SVG to stdout
+    go run . qrcode:generate "https://linkx.tr" --size 240 --color "#1e40af"
+
+    # Save a styled PNG with gradient and centered logo
+    go run . qrcode:generate "https://linkx.tr" \
+      --format png \
+      --size 320 \
+      --margin 2 \
+      --error-correction H \
+      --style dot \
+      --eye rounded \
+      --color "#1e40af" \
+      --bg "#ffffff" \
+      --gradient-start "#0f5c54" \
+      --gradient-end "#38bdf8" \
+      --gradient-type diagonal \
+      --merge logo.png \
+      --merge-percentage 0.25 \
+      --output qr.png
+    ```
   </Tab>
 </Tabs>
 
 ## Next steps
 
 <CardGroup cols={3}>
-  <Card title="Blade Component" icon="code" href="/usage/blade-component">
-    See every prop the `<x-qr-code>` component accepts, including gradient and eye-style customization.
+  <Card title="Templates & Views" icon="code" href="/usage/blade-component">
+    Explore Blade `<x-qr-code>`, MiniJinja `{{ qrcode(...) }}`, and Go `html/template`.
   </Card>
-  <Card title="Facade Reference" icon="wand-magic-sparkles" href="/usage/facade">
-    Explore the full `QrCode` facade API — colors, gradients, styles, image merging, and all fluent methods.
+  <Card title="Generator & Facade" icon="wand-magic-sparkles" href="/usage/facade">
+    Dive into container DI, HTTP ETag/304 responses, caching, and standalone usage.
   </Card>
   <Card title="Data Types" icon="database" href="/data-types/overview">
-    Generate QR codes for WiFi, vCard, SMS, Email, WhatsApp, Telegram, BTC, Ethereum, and more.
+    Generate QR codes for WiFi, vCard, SMS, Email, WhatsApp, Telegram, BTC, and Ethereum.
   </Card>
 </CardGroup>

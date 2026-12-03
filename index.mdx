@@ -1,32 +1,28 @@
 ---
-title: "Laravel QR Code: QR Code Generation for Laravel Apps"
+title: "Linkxtr Open Source Documentation"
 sidebarTitle: "Home"
-description: "Generate SVG, PNG, WebP, and EPS QR codes in Laravel using a fluent facade, Blade component, or Artisan CLI — with built-in data types and macro support."
+description: "Product-first documentation for Linkxtr QR Code (PHP, Rust, and Go), Filament QR Code, and upcoming developer tools."
 ---
 
-Laravel QR Code is a modern QR code generation package for Laravel 12+ and PHP 8.3+. This documentation covers everything from installation and configuration to advanced usage with the `QrCode` facade, Blade component, Artisan CLI, and built-in data types like WiFi, vCard, and more.
+Welcome to **Linkxtr Docs** — the unified documentation hub for Linkxtr's open-source QR code ecosystem across **PHP** (`linkxtr/laravel-qrcode`), **Rust** (`linkxtr-qrcode`), and **Go** (`github.com/Linkxtr/laravel-qrcode-go`), plus **Filament QR Code** (`linkxtr/filament-qrcode`).
 
-<CardGroup cols={2}>
-  <Card title="Introduction" icon="book-open" href="/introduction">
-    Learn what Laravel QR Code offers and how it fits into your Laravel
-    application.
+## Products
+
+<CardGroup cols={3}>
+  <Card title="QR Code" icon="qrcode" href="/introduction">
+    Immutable, fluent QR code generation with full feature parity across **PHP** (`linkxtr/laravel-qrcode`), **Rust** (`linkxtr-qrcode`), and **Go** (`laravel-qrcode-go`).
   </Card>
-  <Card title="Quickstart" icon="bolt" href="/quickstart">
-    Install the package and generate your first QR code in under five minutes.
+  <Card title="Filament QR Code" icon="table-cells" href="/filament/introduction">
+    **v1.0.0 Live** — Native table columns, infolist entries, reactive form fields, and ZIP batch exports for Filament 5 (PHP 8.4+), with **Filament for Rust** planned.
   </Card>
-  <Card title="Usage Guide" icon="code" href="/usage/facade">
-    Explore the fluent `QrCode` facade API and its full range of chainable
-    options.
-  </Card>
-  <Card title="Data Types" icon="shapes" href="/data-types/overview">
-    Encode WiFi credentials, vCards, geo coordinates, crypto addresses, and
-    more.
+  <Card title="Links" icon="link">
+    **Coming Soon** — High-throughput link management, analytics, and branded short URLs across the Linkxtr ecosystem.
   </Card>
 </CardGroup>
 
 ## Visual showcase
 
-Explore real vector QR codes generated directly by the package with custom shapes, gradients, multi-eye colors, and embedded logos:
+Explore real vector QR codes generated directly by the QR Code engine with custom shapes, gradients, multi-eye colors, and embedded logos:
 
 <CardGroup cols={3}>
   <Frame caption="Classic blue (RGB)">
@@ -51,85 +47,166 @@ Explore real vector QR codes generated directly by the package with custom shape
 
 ## Get started in three steps
 
-<Steps>
-  <Step title="Install the package">
-    Require the package via Composer and let Laravel auto-discover the service provider.
+Pick your runtime below — your selected language tab stays synced across every page in the QR Code documentation.
 
-    ```bash
-    composer require linkxtr/laravel-qrcode
-    ```
+<Tabs>
+  <Tab title="PHP">
+    <Steps>
+      <Step title="Install the package">
+        Require the package via Composer and let Laravel auto-discover the service provider.
 
-  </Step>
-  <Step title="Publish the config file">
-    Publish the configuration file to customise default format, size, and error correction level.
+        ```bash
+        composer require linkxtr/laravel-qrcode
+        ```
+      </Step>
+      <Step title="Publish the config file (optional)">
+        Publish `config/qrcode.php` to customize default format, size, and error correction level.
 
-    ```bash
-    php artisan vendor:publish --tag=qrcode-config
-    ```
+        ```bash
+        php artisan vendor:publish --tag=qrcode-config
+        ```
+      </Step>
+      <Step title="Generate your first QR code">
+        Use the `QrCode` facade, the `<x-qr-code>` Blade component, or `php artisan qr:generate`.
 
-  </Step>
-  <Step title="Generate your first QR code">
-    Use the facade, the Blade component, or the Artisan command — whichever fits your workflow.
+        <CodeGroup>
+          ```blade Blade Component
+          <x-qr-code data="https://linkx.tr" size="300" />
+          ```
 
-    <CodeGroup>
-      ```blade Blade Component
-      <x-qr-code data="https://example.com" size="300" />
-      ```
+          ```php Facade
+          use Linkxtr\QrCode\Facades\QrCode;
 
-      ```php Facade
-      use Linkxtr\QrCode\Facades\QrCode;
+          $svg = QrCode::size(300)->generate('https://linkx.tr');
+          ```
 
-      $svg = QrCode::size(300)->generate('https://example.com');
-      ```
+          ```bash Artisan CLI
+          php artisan qr:generate "https://linkx.tr"
+          ```
+        </CodeGroup>
+      </Step>
+    </Steps>
 
-      ```bash Artisan CLI
-      php artisan qr:generate "https://example.com"
-      ```
-    </CodeGroup>
+    <Note>
+      `linkxtr/laravel-qrcode` requires **PHP 8.3+** and **Laravel 12+ / 13+**.
+    </Note>
+  </Tab>
 
-  </Step>
-</Steps>
+  <Tab title="Rust">
+    <Steps>
+      <Step title="Add the crate">
+        Install `linkxtr-qrcode` with Cargo (default `laravel` feature enabled, or pass `--no-default-features` for standalone Rust).
 
-<Note>
-  Laravel QR Code requires **PHP 8.3+** and **Laravel 12+**. Make sure your
-  environment meets these requirements before installing.
-</Note>
+        ```bash
+        cargo add linkxtr-qrcode
+        ```
+      </Step>
+      <Step title="Register the service provider">
+        Register `QrCodeServiceProvider` in your Laravel for Rust application (optional in standalone Rust).
 
-## Explore further
+        ```rust
+        Application::configure()
+            .with_providers(|providers| {
+                providers.add(QrCodeServiceProvider);
+            })
+            .run()
+        ```
+      </Step>
+      <Step title="Generate your first QR code">
+        Use the fluent `QrCode` builder, MiniJinja's `{{ qrcode(...) }}`, or `qrcode:generate`.
+
+        <CodeGroup>
+          ```rust Rust Builder
+          use linkxtr_qrcode::prelude::*;
+
+          let svg = QrCode::with_size(300).generate("https://linkx.tr")?;
+          ```
+
+          ```html MiniJinja
+          {{ qrcode("https://linkx.tr", size=300) }}
+          ```
+
+          ```bash Artisan CLI
+          cargo run -- qrcode:generate "https://linkx.tr" --size 300
+          ```
+        </CodeGroup>
+      </Step>
+    </Steps>
+
+    <Note>
+      `linkxtr-qrcode` requires **Rust 1.99+** (Edition `2024`) with `#![forbid(unsafe_code)]` and zero C or Imagick dependencies.
+    </Note>
+  </Tab>
+
+  <Tab title="Go">
+    <Steps>
+      <Step title="Install the module">
+        Add `github.com/Linkxtr/laravel-qrcode-go` with `go get` (`CGO_ENABLED=0` pure Go).
+
+        ```bash
+        go get github.com/Linkxtr/laravel-qrcode-go@v0.1.0
+        ```
+      </Step>
+      <Step title="Register laravelqr.Package (optional)">
+        Wire `laravelqr.Package()` into `laravel.Run` for `go.laravel.com` integration, or import `qrcode` standalone.
+
+        ```go
+        laravel.Run(laravel.Options{
+            Packages: []laravel.Package{laravelqr.Package()},
+        })
+        ```
+      </Step>
+      <Step title="Generate your first QR code">
+        Use `qrcode.New()`, `html/template`'s `{{ qrcode ... }}`, or `qrcode:generate`.
+
+        <CodeGroup>
+          ```go Go Builder
+          import qrcode "github.com/Linkxtr/laravel-qrcode-go"
+
+          res, err := qrcode.WithSize(300).Generate("https://linkx.tr")
+          ```
+
+          ```html Go Template
+          {{ qrcode .URL "size" 300 }}
+          ```
+
+          ```bash Artisan CLI
+          go run . qrcode:generate "https://linkx.tr" --size 300
+          ```
+        </CodeGroup>
+      </Step>
+    </Steps>
+
+    <Note>
+      `laravel-qrcode-go` requires **Go 1.27+** with **100% pure Go** (`CGO_ENABLED=0`) and zero CGo or system image libraries.
+    </Note>
+  </Tab>
+</Tabs>
+
+## Explore QR Code documentation
 
 <CardGroup cols={2}>
-  <Card title="Configuration" icon="sliders" href="/configuration/config-file">
-    Customise default output format, image size, margin, and error correction level.
+  <Card title="Introduction & Parity" icon="book-open" href="/introduction">
+    Compare capabilities, requirements, and release highlights across PHP, Rust, and Go.
   </Card>
-  <Card title="Blade Component" icon="puzzle-piece" href="/usage/blade-component">
-    Drop `<x-qr-code>` directly into your Blade views with zero extra PHP.
+  <Card title="Quickstart" icon="bolt" href="/quickstart">
+    Generate QR codes in HTTP handlers, templates, files, and the CLI in under five minutes.
   </Card>
-  <Card title="Artisan CLI" icon="terminal" href="/usage/artisan-cli">
-    Generate and save QR code files from the command line with `php artisan qr:generate`.
+  <Card title="Generator & Facade" icon="code" href="/usage/facade">
+    Explore container DI, immutable builder chaining, HTTP ETag/304 responses, and caching.
   </Card>
-  <Card title="Advanced Macros" icon="wand-magic-sparkles" href="/advanced/macros">
-    Extend the `QrCode` facade with your own reusable macros via Laravel's macro system.
+  <Card title="Data Types" icon="shapes" href="/data-types/overview">
+    Encode WiFi credentials, vCards, geo coordinates, crypto addresses, and calendar events.
   </Card>
 </CardGroup>
 
-<Tip>
-  All output formats — SVG, PNG, WebP, and EPS — are available through the same
-  fluent API. Chain `.format('png')` before `.generate()` to switch formats on
-  the fly.
-</Tip>
+## Filament QR Code ecosystem
 
-## Linkxtr QR Code ecosystem
-
-Looking for QR code generation in Filament panels, Laravel for Rust, or Laravel for Go? Explore our companion packages:
-
-<CardGroup cols={3}>
-  <Card title="Filament QR Code" icon="table-cells" href="/filament/introduction">
-    Generate, preview, and batch-export QR codes in Filament 5 tables, infolists, and forms with `linkxtr/filament-qrcode`.
+<CardGroup cols={2}>
+  <Card title="Filament QR Code (PHP)" icon="table-cells" href="/filament/introduction">
+    Generate, preview, and batch-export QR codes in Filament 5 tables, infolists, and forms with `linkxtr/filament-qrcode` (`v1.0.0` Live).
   </Card>
-  <Card title="Laravel for Rust (linkxtr-qrcode)" icon="rust" href="/rust/introduction">
-    Pure-Rust QR code generation with zero C dependencies and full parity for `laravel-rust` via `linkxtr-qrcode`.
-  </Card>
-  <Card title="Laravel for Go (laravel-qrcode-go)" icon="golang" href="/go/introduction">
-    100% pure-Go QR code generation with zero CGo and full parity for `go.laravel.com` via `github.com/Linkxtr/laravel-qrcode-go`.
+  <Card title="Filament for Rust (Planned)" icon="rust" href="/filament/introduction">
+    Upcoming Filament QR Code integration for **Filament for Rust** (`filamentphp.com/rust`) powered by `linkxtr-qrcode`.
   </Card>
 </CardGroup>

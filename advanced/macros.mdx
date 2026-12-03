@@ -1,169 +1,202 @@
 ---
-title: "Create Reusable QR Code Macros for Your Laravel Application"
-sidebarTitle: "Macros"
-description: "Extend the QrCode facade with custom macros to standardize reusable QR payloads across your Laravel application without subclassing."
+title: "Custom DataTypes, Macros & Extensions"
+sidebarTitle: "Macros & Custom DataTypes"
+description: "Extend QR Code with domain-specific payload types using QrCode::macro(...) in PHP, qrcode_datatype! & DataType in Rust, and qrcode.DataType / DataTypeFunc in Go."
 ---
 
-The `QrCode` facade uses Laravel's `Macroable` trait, which lets you attach custom methods at runtime — no subclassing or package forks required. Macros are the cleanest way to encapsulate application-specific QR payloads and share them everywhere in your codebase.
+Standardize application-specific QR payloads (invoice links, asset tags, deep links, Spotify tracks) without subclassing or forking the package:
 
-## How Macros Work
+- **PHP**: `QrCode::macro(...)` via Laravel's `Macroable` trait
+- **Rust**: `DataType` trait & `qrcode_datatype!` declarative macro
+- **Go**: `qrcode.DataType` interface & `qrcode.DataTypeFunc` adapter
 
-When you call an unrecognized method on the `QrCode` facade (such as `QrCode::Spotify(...)`), the `Generator` checks whether a macro with that name is registered. If one exists, it calls your closure and handles the return value automatically:
+<Tabs>
+  <Tab title="PHP">
+    The `QrCode` facade uses Laravel's `Macroable` trait, which lets you attach custom methods at runtime in your `AppServiceProvider::boot()`.
 
-- **Return a `string`** — the Generator encodes it into a QR code using the current config defaults.
-- **Return a `QrCodeResult`** — the Generator passes it through as-is, so all styling you applied inside the macro is preserved.
+    - **Return a `string`** — the `Generator` encodes it using the current config (and chained) defaults.
+    - **Return a `QrCodeResult`** — the `Generator` passes it through as-is, preserving styling applied inside the macro (`$this->size(...)->generate(...)`).
 
-Any other return type causes an exception at runtime. Always return either a `string` or the result of `$this->generate()`.
+    ```php app/Providers/AppServiceProvider.php
+    <?php
 
-<Note>
-  Inside a macro closure, `$this` refers to the `Generator` instance. You can
-  call any fluent builder method — `size()`, `margin()`, `format()`, `color()`,
-  and so on — directly on `$this`.
-</Note>
+    namespace App\Providers;
 
-## Registering Macros
+    use Illuminate\Support\ServiceProvider;
+    use Linkxtr\QrCode\Facades\QrCode;
 
-Register macros in the `boot()` method of your `App\Providers\AppServiceProvider`. This ensures they are available for every request after the service container finishes booting.
-
-```php
-<?php
-
-namespace App\Providers;
-
-use Illuminate\Support\ServiceProvider;
-use Linkxtr\QrCode\Facades\QrCode;
-
-class AppServiceProvider extends ServiceProvider
-{
-    public function boot(): void
+    class AppServiceProvider extends ServiceProvider
     {
-        // Macros go here
+        public function boot(): void
+        {
+            // Approach 1: return a string payload (uses global/chained options)
+            QrCode::macro('Spotify', function (string $uri) {
+                return 'spotify:track:' . $uri;
+            });
+
+            // Approach 2: return a pre-styled QrCodeResult
+            QrCode::macro('AssetTag', function (string $serialNumber) {
+                $payload = json_encode(['sn' => $serialNumber]);
+
+                return $this->size(300)->margin(2)->generate($payload);
+            });
+        }
     }
-}
-```
+    ```
 
-## Two Registration Approaches
+    ### Calling macros in Blade & Controllers
 
-### Approach 1 — Return a String Payload
+    <CodeGroup>
+      ```blade Blade Template
+      {{-- String-payload macro --}}
+      {!! QrCode::Spotify('4uLU6hMCjMI75M1A2tKUQC') !!}
 
-Return a plain string from your macro. The Generator automatically encodes it into a QR code using whatever config defaults are active.
+      {{-- Override global format before macro call --}}
+      {!! QrCode::format('png')->size(400)->Spotify('4uLU6hMCjMI75M1A2tKUQC') !!}
 
-Use this approach when you only need to format a payload string and do not care about styling inside the macro.
+      {{-- Pre-styled macro --}}
+      {!! QrCode::AssetTag('SN-99812-X') !!}
+      ```
 
-```php
-QrCode::macro('Spotify', function (string $uri) {
-    return 'spotify:track:' . $uri;
-});
-```
+      ```php Controller
+      use Linkxtr\QrCode\Facades\QrCode;
 
-**Usage:**
+      public function show(string $trackId): string
+      {
+          return (string) QrCode::Spotify($trackId);
+      }
 
-```php
-{!! QrCode::Spotify('4uLU6hMCjMI75M1A2tKUQC') !!}
-```
+      public function label(string $serial): string
+      {
+          return (string) QrCode::AssetTag($serial);
+      }
+      ```
+    </CodeGroup>
 
-The facade formats the URI as `spotify:track:4uLU6hMCjMI75M1A2tKUQC` and generates a QR code with your global defaults applied.
+    <Warning>
+      If your macro calls `$this->generate()` internally, make sure its internal styling does not unintentionally override options chained before the macro call.
+    </Warning>
+  </Tab>
 
----
+  <Tab title="Rust">
+    ### 1. Implement the `DataType` trait
 
-### Approach 2 — Return a Pre-Styled `QrCodeResult`
+    Any custom struct can integrate with `QrCode::generate_data(&data)` (and `QrCode::generate_data_cached(&data).await` when using `laravel`) by implementing `linkxtr_qrcode::data_types::DataType`:
 
-Call `$this->generate(...)` inside the macro and return the result. This lets you bake size, margin, format, color, and any other styling into the macro itself.
+    ```rust
+    use linkxtr_qrcode::prelude::*;
 
-Use this approach when the macro should always produce a QR code with a specific look — for example, a company asset tag that must always be 300 px with a tight margin.
-
-```php
-QrCode::macro('AssetTag', function (string $serialNumber) {
-    $payload = json_encode(['sn' => $serialNumber]);
-
-    return $this->size(300)->margin(2)->generate($payload);
-});
-```
-
-**Usage:**
-
-```php
-{!! QrCode::AssetTag('SN-99812-X') !!}
-```
-
-The macro encodes the serial number as a JSON blob and returns a fully rendered, 300 px QR code every time, regardless of what the global config says.
-
-## Full AppServiceProvider Example
-
-```php
-<?php
-
-namespace App\Providers;
-
-use Illuminate\Support\ServiceProvider;
-use Linkxtr\QrCode\Facades\QrCode;
-
-class AppServiceProvider extends ServiceProvider
-{
-    public function boot(): void
-    {
-        // Approach 1: string payload, uses global config defaults
-        QrCode::macro('Spotify', function (string $uri) {
-            return 'spotify:track:' . $uri;
-        });
-
-        // Approach 2: pre-styled QrCodeResult, ignores global defaults
-        QrCode::macro('AssetTag', function (string $serialNumber) {
-            $payload = json_encode(['sn' => $serialNumber]);
-
-            return $this->size(300)->margin(2)->generate($payload);
-        });
+    struct InvoiceLink {
+        id: u64,
     }
-}
-```
 
-## Using Macros in Blade and Controllers
+    impl DataType for InvoiceLink {
+        fn payload(&self) -> Result<String, QrCodeError> {
+            if self.id == 0 {
+                return Err(QrCodeError::InvalidDataTypeArgument {
+                    data_type: "InvoiceLink",
+                    message: "invoice id must be non-zero".to_owned(),
+                });
+            }
+            Ok(format!("https://app.linkx.tr/invoices/{}", self.id))
+        }
+    }
 
-Once registered, macros behave exactly like the built-in data-type methods. Call them directly on the facade from any Blade template or PHP class.
+    let svg = QrCode::with_size(240).generate_data(&InvoiceLink { id: 42 })?;
+    ```
 
-<CodeGroup>
+    ### 2. Custom fluent methods with `qrcode_datatype!`
 
-```blade Blade Template
-{{-- String-payload macro --}}
-{!! QrCode::Spotify('4uLU6hMCjMI75M1A2tKUQC') !!}
+    The `qrcode_datatype!` macro brings `QrCode::macro(...)` ergonomics to Rust with full compile-time type safety. It implements `DataType` for your struct and generates an extension trait on `QrCode` whose method accepts `impl Borrow<YourType>`.
 
-{{-- Pre-styled macro --}}
-{!! QrCode::AssetTag('SN-99812-X') !!}
-```
+    <CodeGroup>
+      ```rust Attach to an existing struct
+      use linkxtr_qrcode::prelude::*;
 
-```php Controller
-use Linkxtr\QrCode\Facades\QrCode;
+      struct LinkxtrSlug {
+          slug: String,
+      }
 
-public function show(string $trackId): string
-{
-    return (string) QrCode::Spotify($trackId);
-}
+      qrcode_datatype! {
+          /// Extension trait adding `.linkxtr_slug(...)` to `QrCode`.
+          pub trait LinkxtrSlugQrExt for LinkxtrSlug {
+              fn linkxtr_slug(&self) {
+                  let slug = self.slug.trim();
+                  if slug.is_empty() {
+                      return Err(QrCodeError::InvalidDataTypeArgument {
+                          data_type: "LinkxtrSlug",
+                          message: "slug cannot be empty".to_owned(),
+                      });
+                  }
+                  Ok(format!("https://linkx.tr/{slug}"))
+              }
+          }
+      }
 
-public function label(string $serial): string
-{
-    return (string) QrCode::AssetTag($serial);
-}
-```
+      let qr = QrCode::with_size(160);
+      let result = qr.linkxtr_slug(LinkxtrSlug { slug: "docs".to_owned() })?;
+      ```
 
-</CodeGroup>
+      ```rust Define struct + extension trait inline
+      use linkxtr_qrcode::prelude::*;
 
-## Chaining Before a Macro Call
+      qrcode_datatype! {
+          /// Custom deep-link payload.
+          #[derive(Debug, Clone, PartialEq, Eq)]
+          pub struct DeepLink {
+              pub slug: String,
+          }
 
-You can still chain builder methods before calling a macro. The chained options are applied to the cloned `Generator` instance that the macro's `$this` receives.
+          /// Extension trait adding `.deep_link(...)` to `QrCode`.
+          pub trait DeepLinkQrExt {
+              fn deep_link(&self) -> Result<String, QrCodeError> {
+                  let trimmed = self.slug.trim();
+                  if trimmed.is_empty() {
+                      return Err(QrCodeError::InvalidDataTypeArgument {
+                          data_type: "DeepLink",
+                          message: "slug cannot be empty".to_owned(),
+                      });
+                  }
+                  Ok(format!("https://linkx.tr/{trimmed}"))
+              }
+          }
+      }
 
-```php
-// Override the global format to PNG just for this call
-{!! QrCode::format('png')->size(400)->Spotify('4uLU6hMCjMI75M1A2tKUQC') !!}
-```
+      let link = DeepLink { slug: "rust".to_owned() };
+      // Works with both &link and owned link
+      let svg = QrCode::new().deep_link(&link)?;
+      ```
+    </CodeGroup>
+  </Tab>
 
-<Warning>
-  If your macro calls `$this->generate()` internally (Approach 2), any options you chain **before** the macro call will be available inside `$this`. Make sure the macro's internal styling does not conflict with options your caller expects to override.
-</Warning>
+  <Tab title="Go">
+    ### 1. Implement `qrcode.DataType`
 
-<Tip>
-  Macros are ideal for standardizing QR generation patterns across your
-  application. Define one macro per business concept — `AssetTag`,
-  `ProductLabel`, `EventTicket`. Every developer on your team then gets a
-  consistent, documented interface. They don't need to know the underlying
-  payload format.
-</Tip>
+    Any custom struct can integrate with `gen.GenerateData(dt)` (and `laravelqr.GenerateDataCached(ctx, gen, dt)`) by implementing `qrcode.DataType`:
+
+    ```go
+    type InvoiceLink struct {
+    	ID uint64
+    }
+
+    func (i InvoiceLink) Payload() (string, error) {
+    	if i.ID == 0 {
+    		return "", fmt.Errorf("%w (InvoiceLink): invoice ID must be non-zero", qrcode.ErrInvalidDataTypeArgument)
+    	}
+    	return fmt.Sprintf("https://app.linkx.tr/invoices/%d", i.ID), nil
+    }
+
+    res, err := qrcode.WithSize(240).GenerateData(InvoiceLink{ID: 42})
+    ```
+
+    ### 2. Custom inline payloads with `qrcode.DataTypeFunc`
+
+    For one-off or closure-based payloads without defining a new struct, wrap a function with `qrcode.DataTypeFunc`:
+
+    ```go
+    res, err := qrcode.WithSize(240).GenerateData(qrcode.DataTypeFunc(func() (string, error) {
+    	return "custom://payload", nil
+    }))
+    ```
+  </Tab>
+</Tabs>
