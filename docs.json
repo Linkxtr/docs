@@ -19,6 +19,14 @@
         "label": "Filament QR Code"
       },
       {
+        "href": "https://github.com/Linkxtr/laravel-links",
+        "label": "Links"
+      },
+      {
+        "href": "https://github.com/Linkxtr/filament-links",
+        "label": "Filament Links"
+      },
+      {
         "href": "https://github.com/Linkxtr/linkxtr-qrcode",
         "label": "Rust"
       },
@@ -126,6 +134,48 @@
               "filament/configuration",
               "filament/api-reference",
               "filament/release-notes"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Links",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "links/introduction",
+              "links/installation",
+              "links/quickstart"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "links/redirects-and-pixels",
+              "links/geoip-and-devices",
+              "links/storage-and-databases",
+              "links/funnel-analytics",
+              "links/multi-tenancy-and-config"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Filament Links",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "filament-links/introduction",
+              "filament-links/installation"
+            ]
+          },
+          {
+            "group": "Resources & Analytics",
+            "pages": [
+              "filament-links/resources-and-qr-action",
+              "filament-links/analytics-widgets"
             ]
           }
         ]

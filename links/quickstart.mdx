@@ -1,0 +1,291 @@
+---
+title: "Quickstart: Create & Resolve Short Links"
+sidebarTitle: "Quickstart"
+description: "Create a campaign, attach a retargeting pixel, generate a QR-tracked short URL, and query funnel analytics in under five minutes."
+---
+
+Once you have [installed Linkxtr Links](/links/installation), you can create trackable short links, attach retargeting pixels, and query funnel analytics with identical semantics across **PHP**, **Rust**, and **Go**.
+
+## 1. Create a campaign, pixel, and short link
+
+<Tabs>
+  <Tab title="PHP">
+    Use the `Linkxtr\Links\Facades\Links` facade (backed by `LinkManager`) alongside the `LinkCampaign` and `LinkPixel` models:
+
+    ```php
+    use Linkxtr\Links\Enums\LinkStatus;
+    use Linkxtr\Links\Enums\PixelProvider;
+    use Linkxtr\Links\Enums\RedirectType;
+    use Linkxtr\Links\Facades\Links;
+    use Linkxtr\Links\Models\LinkCampaign;
+    use Linkxtr\Links\Models\LinkPixel;
+
+    $campaign = LinkCampaign::query()->create([
+        'name' => 'Spring Product Launch',
+        'slug' => 'spring-2026',
+        'utm_source' => 'newsletter',
+        'utm_medium' => 'email',
+        'utm_campaign' => 'spring-launch',
+        'is_active' => true,
+    ]);
+
+    $pixel = LinkPixel::query()->create([
+        'name' => 'Primary Meta Pixel',
+        'provider' => PixelProvider::Meta,
+        'pixel_id' => '123456789012345',
+        'is_active' => true,
+    ]);
+
+    $link = Links::create([
+        'campaign_id' => $campaign->id,
+        'slug' => 'spring-launch',
+        'destination_url' => 'https://example.com/pricing?plan=pro#annual',
+        'title' => 'Spring Launch Pricing',
+        'redirect_type' => RedirectType::Permanent301,
+        'status' => LinkStatus::Active,
+        'utm_params' => [
+            'utm_source' => 'newsletter',
+            'utm_medium' => 'email',
+            'utm_campaign' => 'spring-launch',
+        ],
+    ], [$pixel->id]);
+
+    // Public URL: https://your-app.com/l/spring-launch
+    $shortUrl = Links::shortUrl($link->slug);
+    ```
+  </Tab>
+
+  <Tab title="Rust">
+    Initialize `LinkManager` with `SqliteLinkStore::in_memory()` (or `SqliteLinkStore::open("links.db")`) and create your campaign, pixel, and short link:
+
+    ```rust
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+    use linkxtr_links::prelude::*;
+
+    fn main() -> Result<(), LinkError> {
+        let store = Arc::new(SqliteLinkStore::in_memory()?);
+        let manager = LinkManager::from_config(LinksConfig::default(), store);
+
+        let campaign = manager.create_campaign(
+            NewLinkCampaign::new("Spring Product Launch", "spring-2026"),
+        )?;
+        let pixel = manager.create_pixel(
+            NewLinkPixel::new("Primary Meta Pixel", PixelProvider::Meta, "123456789012345"),
+        )?;
+
+        let mut input = NewLink::new(
+            "spring-launch",
+            "https://example.com/pricing?plan=pro#annual",
+        );
+        input.campaign_id = Some(campaign.id);
+        input.title = Some("Spring Launch Pricing".to_owned());
+        input.redirect_type = RedirectType::Permanent301;
+        input.utm_params = Some(BTreeMap::from([
+            ("utm_source".to_owned(), Some("newsletter".to_owned())),
+            ("utm_medium".to_owned(), Some("email".to_owned())),
+            ("utm_campaign".to_owned(), Some("spring-launch".to_owned())),
+        ]));
+
+        let link = manager.create_link(input, &[pixel.id])?;
+
+        // Public path: /l/spring-launch (or https://{domain}/l/spring-launch when domain is set)
+        let short_url = manager.short_url(&link.slug);
+        println!("Short URL: {short_url}");
+        Ok(())
+    }
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    Use `SQLStore` (or `MemoryStore`) with `RedirectionEngine` to create campaigns, pixels, and links:
+
+    ```go
+    package main
+
+    import (
+    	"context"
+    	"database/sql"
+    	"log"
+
+    	_ "modernc.org/sqlite"
+
+    	links "github.com/Linkxtr/laravel-links-go"
+    )
+
+    func main() {
+    	ctx := context.Background()
+    	db, err := sql.Open("sqlite", "file:links.db?_pragma=foreign_keys(1)")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	defer db.Close()
+
+    	store, err := links.NewSQLStore(db, links.DialectSQLite)
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	if err := store.Migrate(ctx); err != nil {
+    		log.Fatal(err)
+    	}
+
+    	campaign := &links.LinkCampaign{
+    		Name:     "Spring Product Launch",
+    		Slug:     "spring-2026",
+    		IsActive: true,
+    	}
+    	if err := store.CreateCampaign(ctx, campaign); err != nil {
+    		log.Fatal(err)
+    	}
+
+    	pixel := &links.LinkPixel{
+    		Name:     "Primary Meta Pixel",
+    		Provider: links.PixelProviderMeta,
+    		PixelID:  "123456789012345",
+    		IsActive: true,
+    	}
+    	if err := store.CreatePixel(ctx, pixel); err != nil {
+    		log.Fatal(err)
+    	}
+
+    	link := &links.Link{
+    		CampaignID:     &campaign.ID,
+    		Slug:           "spring-launch",
+    		DestinationURL: "https://example.com/pricing?plan=pro#annual",
+    		UTMParams: links.UTMMap(map[string]string{
+    			"utm_source":   "newsletter",
+    			"utm_medium":   "email",
+    			"utm_campaign": "spring-launch",
+    		}),
+    		Status:       links.LinkStatusActive,
+    		RedirectType: links.Redirect301,
+    	}
+    	if err := store.CreateLink(ctx, link, []int64{pixel.ID}); err != nil {
+    		log.Fatal(err)
+    	}
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## 2. Resolve clicks and attribute QR scans
+
+<Tabs>
+  <Tab title="PHP">
+    `LinksServiceProvider` automatically mounts `GET /l/{slug}` (`laravel-links.redirect`). To track physical QR code scans separately from digital clicks, append `?src=qr` to the short URL you encode with [`linkxtr/laravel-qrcode`](/introduction):
+
+    ```php
+    use Linkxtr\Links\Facades\Links;
+    use Linkxtr\QrCode\Facades\QrCode;
+
+    $qrUrl = Links::shortUrl('spring-launch').'?src=qr';
+
+    $svg = QrCode::size(300)
+        ->errorCorrection('H')
+        ->generate($qrUrl);
+    ```
+
+    When you need to resolve a link manually inside a custom controller, call `Links::resolve($slug, $request, $tenantId)`.
+  </Tab>
+
+  <Tab title="Rust">
+    Resolve a slug programmatically via `manager.resolve(...)` and ingest the `PendingClick` synchronously or through `ClickWorker`:
+
+    ```rust
+    let (outcome, pending) = manager.resolve(
+        "spring-launch",
+        None,
+        &ClickContext {
+            ip_address: Some("203.0.113.10".to_owned()),
+            query_string: Some("src=qr".to_owned()),
+            ..Default::default()
+        },
+    )?;
+
+    if let Some(click) = pending {
+        manager.redirection().ingest_click(&click)?;
+    }
+
+    match outcome {
+        ResolutionOutcome::PixelBridge { status, html, .. } => {
+            assert_eq!(status, 200);
+            println!("Rendered pixel bridge ({} bytes)", html.len());
+        }
+        ResolutionOutcome::Redirect { status, location } => {
+            println!("Redirect {status} -> {location}");
+        }
+        ResolutionOutcome::PasswordChallenge { .. } => {
+            println!("HTTP 403 password prompt");
+        }
+    }
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    Mount `links.NewServeMux(engine)` for standard `net/http`, or use `laravellinks.Package()` in **Laravel for Go** (which also registers the `{{ short_url ... }}` template helper):
+
+    ```html
+    <!-- Inside a Go html/template view with laravellinks.Package() -->
+    <a href="{{ short_url "spring-launch" "src=qr" }}">Scan or Click</a>
+    ```
+
+    Or resolve directly through `RedirectionEngine`:
+
+    ```go
+    cached, err := engine.ResolveBySlug(ctx, "spring-launch", nil)
+    if err != nil {
+        log.Fatal(err)
+    }
+    dest, err := engine.ResolveDestinationURL(cached, false)
+    if err != nil {
+        log.Fatal(err)
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## 3. Query funnel analytics
+
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    use Linkxtr\Links\Facades\Links;
+
+    $from = now()->subDays(30);
+    $to = now();
+
+    $daily = Links::analytics()->clicksPerDay(linkId: $link->id, from: $from, to: $to);
+    $matrix = Links::analytics()->countryByLinkMatrix(linkId: $link->id, from: $from, to: $to);
+    $funnels = Links::analytics()->campaignFunnelComparison(from: $from, to: $to);
+    ```
+  </Tab>
+
+  <Tab title="Rust">
+    ```rust
+    let daily = manager.analytics().clicks_per_day(Some(link.id), None, None, None)?;
+    let matrix = manager.analytics().country_by_link_matrix(Some(link.id), None, None, None)?;
+    let funnels = manager.analytics().campaign_funnel_comparison(None, None, None)?;
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    ```go
+    analytics := engine.Analytics()
+
+    daily, err := analytics.ClicksPerDay(ctx, links.AnalyticsFilter{LinkID: &link.ID})
+    matrix, err := analytics.CountryByLinkMatrix(ctx, links.AnalyticsFilter{LinkID: &link.ID})
+    funnels, err := analytics.CampaignFunnelComparison(ctx, links.AnalyticsFilter{})
+    ```
+  </Tab>
+</Tabs>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Redirects, UTMs & Pixel Bridge" icon="shuffle" href="/links/redirects-and-pixels">
+    Learn about 301/302/307/308 redirects, password challenges, and XSS-safe retargeting pixels.
+  </Card>
+  <Card title="Funnel Analytics & Privacy" icon="chart-line" href="/links/funnel-analytics">
+    Explore monthly rotating HMAC IP hashing and all three typed analytics DTOs.
+  </Card>
+</CardGroup>

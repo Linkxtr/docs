@@ -1,0 +1,157 @@
+---
+title: "Funnel Analytics, Privacy & QR Attribution"
+sidebarTitle: "Funnel Analytics"
+description: "Portable daily trends, country-by-link matrices, campaign funnel comparisons, monthly rotating HMAC-SHA256 ip_hash privacy, and ?src=qr scan attribution."
+---
+
+Linkxtr Links computes funnel analytics without ever persisting raw visitor IP addresses and distinguishes physical QR code scans from digital clicks in the exact same campaign.
+
+## Privacy-first click tracking
+
+Every click recorded to `link_clicks` is enriched asynchronously off the hot redirect path (`ProcessLinkClickJob` in PHP, `ClickWorker` in Rust, `RecordClickAsync` in Go) and adheres to strict privacy rules:
+
+- **Monthly rotating HMAC-SHA256 `ip_hash`**:
+  - `base_salt = privacy.ip_hash_salt ?: app.key ?: 'laravel-links-default-salt'`
+  - `monthly_salt = base_salt + '-' + YYYY-MM`
+  - `ip_hash = HMAC-SHA256(key = monthly_salt, message = client_ip)` as a 64-character lowercase hex string.
+  - Unique-visitor counts (`COUNT(DISTINCT ip_hash)`) stay accurate within each month while rotating automatically every calendar month—raw client IPs are never written to the database.
+- **Referrer domain extraction**: Lowercased hostname extracted from the `Referer` header (`null` when absent or hostless).
+- **QR scan attribution (`?src=qr`)**: Any click whose query string matches `tracking.qr_query_param === tracking.qr_query_value` (default `?src=qr`) is flagged with `is_qr_scan = true`.
+
+## Pairing with Linkxtr QR Code (`?src=qr`)
+
+Encode the `?src=qr` query parameter on printed packaging, signage, or receipts so your analytics separate physical scans from social, email, or direct clicks:
+
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    use Linkxtr\Links\Facades\Links;
+    use Linkxtr\QrCode\Facades\QrCode;
+
+    $qrUrl = Links::shortUrl('spring-launch').'?src=qr';
+
+    $svg = QrCode::size(300)
+        ->errorCorrection('H')
+        ->generate($qrUrl);
+    ```
+
+    <Tip>
+      Using Filament 5? `linkxtr/filament-links` includes [`BuildQrCodeAction`](/filament-links/resources-and-qr-action) and an inline `QrCodeColumn` that automatically append `?src=qr`.
+    </Tip>
+  </Tab>
+
+  <Tab title="Rust">
+    ```rust
+    use linkxtr_links::prelude::*;
+    use linkxtr_qrcode::prelude::*;
+
+    let qr_url = format!("{}?src=qr", manager.short_url("spring-launch"));
+    let svg = QrCode::with_size(300)
+        .error_correction(ErrorCorrectionLevel::High)
+        .generate(&qr_url)?;
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    ```go
+    import (
+    	qrcode "github.com/Linkxtr/laravel-qrcode-go"
+    )
+
+    qrURL := "https://go.example.com/l/spring-launch?src=qr"
+    res, err := qrcode.WithSize(300).
+    	ErrorCorrection(qrcode.ErrorHigh).
+    	Generate(qrURL)
+    ```
+
+    In **Laravel for Go** (`laravellinks.Package()`), generate the QR URL in `html/template` with `{{ short_url "spring-launch" "src=qr" }}`.
+  </Tab>
+</Tabs>
+
+## Portable analytics methods & DTOs
+
+All three runtimes implement the exact same three analytics queries defined in `SPEC.md`:
+
+| Method (PHP / Rust / Go) | Return DTO | Fields |
+|---|---|---|
+| `clicksPerDay` / `clicks_per_day` / `ClicksPerDay` | `DailyClicksPoint` | `date` (`YYYY-MM-DD`, sorted ascending), `totalClicks` / `total_clicks`, `uniqueVisitors` / `unique_visitors`, `qrScans` / `qr_scans` |
+| `countryByLinkMatrix` / `country_by_link_matrix` / `CountryByLinkMatrix` | `CountryLinkMatrixRow` | `countryCode` / `country_code` (`"UNKNOWN"` when null), `linkId` / `link_id`, `slug`, `totalClicks` / `total_clicks`, `uniqueVisitors` / `unique_visitors` (sorted by `totalClicks DESC`) |
+| `campaignFunnelComparison` / `campaign_funnel_comparison` / `CampaignFunnelComparison` | `CampaignFunnelSummary` | `campaignId`, `campaignName`, `campaignSlug`, `totalLinks`, `totalClicks`, `uniqueVisitors`, `qrScans`, `humanClicks`, `botClicks` (sorted by `totalClicks DESC`) |
+
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    use Linkxtr\Links\Facades\Links;
+
+    $from = now()->subDays(30);
+    $to = now();
+
+    // 1. Daily time-series (Collection<int, DailyClicksPoint>)
+    $daily = Links::analytics()->clicksPerDay(
+        linkId: $link->id,
+        from: $from,
+        to: $to,
+        tenantId: 'acme-corp',
+    );
+
+    // 2. Country-by-link matrix (Collection<int, CountryLinkMatrixRow>)
+    $matrix = Links::analytics()->countryByLinkMatrix(
+        linkId: $link->id,
+        from: $from,
+        to: $to,
+        tenantId: 'acme-corp',
+    );
+
+    // 3. Campaign funnel comparison (Collection<int, CampaignFunnelSummary>)
+    $funnels = Links::analytics()->campaignFunnelComparison(
+        from: $from,
+        to: $to,
+        tenantId: 'acme-corp',
+    );
+    ```
+  </Tab>
+
+  <Tab title="Rust">
+    ```rust
+    use chrono::{Duration, Utc};
+
+    let to = Some(Utc::now());
+    let from = Some(Utc::now() - Duration::days(30));
+
+    let daily = manager
+        .analytics()
+        .clicks_per_day(Some(link.id), from, to, Some("acme-corp"))?;
+
+    let matrix = manager
+        .analytics()
+        .country_by_link_matrix(Some(link.id), from, to, Some("acme-corp"))?;
+
+    let funnels = manager
+        .analytics()
+        .campaign_funnel_comparison(from, to, Some("acme-corp"))?;
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    ```go
+    to := time.Now().UTC()
+    from := to.Add(-30 * 24 * time.Hour)
+    tenant := "acme-corp"
+
+    filter := links.AnalyticsFilter{
+    	LinkID:   &link.ID,
+    	From:     &from,
+    	To:       &to,
+    	TenantID: &tenant,
+    }
+
+    daily, err := engine.Analytics().ClicksPerDay(ctx, filter)
+    matrix, err := engine.Analytics().CountryByLinkMatrix(ctx, filter)
+    funnels, err := engine.Analytics().CampaignFunnelComparison(ctx, links.AnalyticsFilter{
+    	From:     &from,
+    	To:       &to,
+    	TenantID: &tenant,
+    })
+    ```
+  </Tab>
+</Tabs>

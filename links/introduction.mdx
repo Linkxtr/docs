@@ -1,0 +1,90 @@
+---
+title: "Links — Multi-Runtime Short Links, Pixels & Analytics (PHP · Rust · Go)"
+sidebarTitle: "Introduction"
+description: "Headless short links, XSS-safe retargeting pixel bridges, privacy-first click tracking, and portable funnel analytics across PHP, Rust, and Go."
+---
+
+**Linkxtr Links** turns any URL into a **trackable, campaign-aware, retargetable, privacy-safe short link** with deterministic cross-language behavior governed by [`SPEC.md`](https://github.com/Linkxtr/laravel-links/blob/main/SPEC.md):
+
+- **PHP** (`linkxtr/laravel-links`) — Headless engine for Laravel 12 & 13 (PHP 8.3+) with Eloquent models, cache-first resolution, and `ProcessLinkClickJob`
+- **Rust** (`linkxtr-links`) — Pure-Rust (`#![forbid(unsafe_code)]`, Edition 2024) engine with SQLite (`rusqlite`), multi-dialect SQL builders, standalone `axum` router, and `laravel-rust` integration
+- **Go** (`github.com/Linkxtr/laravel-links-go`) — 100% pure Go (`CGO_ENABLED=0`) engine with `database/sql` cross-dialect store, `net/http` mux, and `go.laravel.com` (`laravellinks`) integration
+
+<Tip>
+  Want a drop-in admin panel on top of `linkxtr/laravel-links`? Check out [Filament Links](/filament-links/introduction) (`linkxtr/filament-links`) for ready-to-use Filament v5 resources, QR export modals, and analytics widgets.
+</Tip>
+
+## Why Linkxtr Links instead of DIY?
+
+Building a short-link table and a redirect controller takes ten minutes. Making it **fast, privacy-compliant, retargeting-capable, and bug-free in production** takes weeks of edge-case engineering.
+
+| Production challenge | Building from scratch (DIY) | Linkxtr Links out of the box |
+|---|---|---|
+| **Redirect latency & cache invalidation** | Queries the database on every click, or serves stale redirects after edits or exhausted click caps. | **Cache-first resolution** (`CachedLink` DTO) with automatic invalidation on updates, soft-deletes, and `max_clicks` exhaustion. |
+| **Retargeting on external URLs** | Impossible when sending traffic to App Store, WhatsApp, YouTube, Gumroad, or partner sites you do not own. | **XSS-hardened HTML Pixel Bridge** fires Meta, TikTok, GA4, Snapchat, or opt-in Custom pixels (`JSON_HEX_*` / hex-escaped JSON + `delay_ms` + `<meta http-equiv="refresh">`) before forwarding. |
+| **Privacy & GDPR compliance** | Stores raw visitor IP addresses in `clicks` tables (creating PII liability) or loses unique-visitor counts. | **Monthly rotating HMAC-SHA256 `ip_hash`** keyed by `ip_hash_salt` (or `APP_KEY`) + `YYYY-MM`. Unique visitors work cleanly without ever storing raw IPs. |
+| **GeoIP & bot/device parsing** | Requires paid APIs or multi-hundred-MB User-Agent and GeoIP databases just to separate mobile traffic from crawlers. | **Zero-cost edge GeoIP** (`CloudflareGeoDetector` default, `MaxMindGeoDetector` `.mmdb`, `NullGeoDetector`) + in-memory `LightweightAgentDetector` with zero bloated UA databases. |
+| **Write contention on click spikes** | Runs GeoIP lookups, UA parsing, and `INSERT`/`UPDATE` queries synchronously inside the redirect request. | **Async click ingestion** (`ProcessLinkClickJob` in PHP, `ClickWorker` in Rust, `RecordClickAsync` in Go) and atomic `clicks_count` increments. |
+| **UTM & fragment merging** | Naive `?utm_source=...` concatenation breaks URLs that already have query parameters or `#section` anchors. | **Lossless URL reconstruction** preserves existing query params, overwrites colliding UTM keys, ignores empty/null UTMs, and keeps `#fragments` intact. |
+| **Cross-database funnel reporting** | Hand-rolled `DATE()` / `GROUP BY` SQL breaks when moving between SQLite, MySQL, MariaDB, PostgreSQL, and SQL Server. | **Portable analytics engine** (`clicksPerDay`, `countryByLinkMatrix`, `campaignFunnelComparison`) verified across SQLite, MySQL, MariaDB, PostgreSQL, and SQL Server. |
+| **Multi-tenancy & ownership** | Retrofitting `tenant_id` scoping and polymorphic ownership later requires rewriting queries and cache keys. | **Optional tenancy & morphs built in**: configurable `tenancy.column`, tenant-isolated cache keys, and `owner_type`/`owner_id` columns. |
+
+## How a click works
+
+Every request to `GET /{prefix}/{slug}` (default `/l/{slug}`) follows the deterministic lifecycle defined in `SPEC.md`:
+
+```mermaid
+flowchart TD
+    A["Request: GET /l/{slug}"] --> B["Cache Lookup (CachedLink)"]
+    B -->|Miss| C["Query Link + Active Pixels (DB)"]
+    C -->|Not Found| D["HTTP 404"]
+    B -->|Hit| E["Validate Status & expires_at"]
+    C -->|Found & Cached| E
+    E -->|Paused / Archived / Expired| F["HTTP 410"]
+    E -->|Active| G["Validate max_clicks"]
+    G -->|clicks_count >= max_clicks| F
+    G -->|Within Limit| H{"Password Protected?"}
+    H -->|Yes & No Session Auth| I["HTTP 403 Password Challenge (POST /l/{slug}/verify)"]
+    I -->|Valid Password| A
+    H -->|Unlocked or Public| J["Async Click Ingestion (GeoIP, UA, Monthly HMAC ip_hash, ?src=qr, clicks_count++)"]
+    J --> K{"Active Pixels Attached?"}
+    K -->|Yes| L["HTTP 200 XSS-Safe HTML Pixel Bridge (delay_ms JS redirect + meta refresh fallback)"]
+    K -->|No| M["HTTP 301 / 302 / 307 / 308 Redirect"]
+    L --> N["Destination URL with Merged UTMs & #fragment"]
+    M --> N
+```
+
+<Note>
+  When a link defines `max_clicks`, the async click worker automatically invalidates the cached slug immediately after persisting the click so limit exhaustion (`HTTP 410`) takes effect right away.
+</Note>
+
+## Multi-runtime feature parity
+
+| Capability | `linkxtr/laravel-links` (PHP) | `linkxtr-links` (Rust) | `laravel-links-go` (Go) |
+|---|---|---|---|
+| **Runtime & Toolchain** | PHP 8.3+ / Laravel 12 & 13 | Rust 1.99+ (Edition 2024) / `laravel-rust` 0.1+ | Go 1.27+ (`CGO_ENABLED=0`) / `go.laravel.com` |
+| **Entry Point** | `Links::` facade (`LinkManager`) | `LinkManager` / `LinksServiceProvider` / `links_router` | `RedirectionEngine` / `NewServeMux` / `laravellinks.Package()` |
+| **Storage Backends** | Eloquent across 5 Laravel SQL dialects | `SqliteLinkStore`, `InMemoryStore`, `SqlSchema`, `SqlQueryBuilder` | `SQLStore` (5 dialects), `SQLSchema`, `MemoryStore` |
+| **Caching** | `LaravelLinkCache` (`LinkCacheContract`) | `InMemoryLinkCache`, `NullLinkCache` (`LinkCache`) | `MemoryLinkCache`, `LaravelLinkCache` (`LinkCache`) |
+| **Async Click Worker** | `ProcessLinkClickJob` (Laravel Queue) | `ClickWorker` (`std::sync::mpsc` worker thread) | `RedirectionEngine.RecordClickAsync` (buffered worker) |
+| **GeoIP Drivers** | `CloudflareGeoDetector`, `MaxMindGeoDetector`, `NullGeoDetector` | `CloudflareGeoDetector`, `MaxMindGeoDetector`, `NullGeoDetector` | `CloudflareGeoDetector`, `MaxMindGeoDetector`, `NullGeoDetector` |
+| **Device Detection** | `LightweightAgentDetector` | `LightweightAgentDetector` | `LightweightAgentDetector` |
+| **Pixel Bridge** | `PixelScriptRenderer` + `laravel-links::pixel-bridge` | `PixelScriptRenderer` + `render_pixel_bridge_html` | `PixelScriptRenderer` + `html/template` bridge |
+| **Funnel Analytics** | `Links::analytics()` | `manager.analytics()` (`LinkAnalytics`) | `engine.Analytics()` (`*links.Analytics`) |
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="/links/installation">
+    Install Linkxtr Links for PHP, Rust, or Go and publish or generate your 5-table schema.
+  </Card>
+  <Card title="Quickstart" icon="bolt" href="/links/quickstart">
+    Create a campaign, attach a pixel, resolve a QR-attributed click, and query funnel analytics.
+  </Card>
+  <Card title="Redirects & Pixels" icon="shield-halved" href="/links/redirects-and-pixels">
+    Configure HTTP 301/302/307/308 redirects, lossless UTM merging, password gates, and the XSS-safe Pixel Bridge.
+  </Card>
+  <Card title="Filament Links" icon="table-cells" href="/filament-links/introduction">
+    Manage links, campaigns, pixels, QR exports, and analytics widgets in a Filament v5 admin panel.
+  </Card>
+</CardGroup>

@@ -1,0 +1,223 @@
+---
+title: "Redirects, UTMs, Password Gate & Pixel Bridge"
+sidebarTitle: "Redirects & Pixels"
+description: "HTTP 301/302/307/308 redirects, expiry and max_clicks enforcement, lossless UTM merging, bcrypt password gates, and the XSS-safe HTML Pixel Bridge."
+---
+
+Every short link passes through a strict validation pipeline before forwarding the visitor either directly (`301` / `302` / `307` / `308`) or through an XSS-hardened HTML retargeting pixel interstitial (`200`).
+
+## Redirect types, status & caps
+
+### Supported redirect status codes
+
+| Code | PHP (`RedirectType`) | Rust (`RedirectType`) | Go (`RedirectType`) | Semantics |
+|---|---|---|---|---|
+| `301` | `RedirectType::Permanent301` | `RedirectType::Permanent301` | `links.Redirect301` | Moved Permanently |
+| `302` | `RedirectType::Found302` | `RedirectType::Found302` | `links.Redirect302` | Found (default) |
+| `307` | `RedirectType::Temporary307` | `RedirectType::Temporary307` | `links.Redirect307` | Temporary Redirect (method preserved) |
+| `308` | `RedirectType::Permanent308` | `RedirectType::Permanent308` | `links.Redirect308` | Permanent Redirect (method preserved) |
+
+### Validation order
+
+1. **Lookup**: Missing or soft-deleted slugs return **HTTP `404`**.
+2. **Lifecycle & Expiry**: If `status !== 'active'` (`paused` or `archived`) OR `expires_at <= now()`, the engine returns **HTTP `410`**.
+3. **Click Cap (`max_clicks`)**: If `max_clicks` is set and `clicks_count >= max_clicks`, the engine returns **HTTP `410`**. When `max_clicks` is non-null, the async click worker invalidates the cached slug immediately after incrementing `clicks_count`.
+4. **Password Gate**: If `password_hash` is set and the visitor's session key `laravel_links_auth_{uuid}` is not `true`, the engine returns **HTTP `403`** with a password challenge form posting to `POST /{prefix}/{slug}/verify`.
+
+## Lossless UTM & `#fragment` merging
+
+When a link defines `utm_params` (or inherits them from its workflow), the redirection engine merges parameters into `destination_url` without breaking existing URLs:
+
+1. Keys in `utm_params` whose value is `null` (`None`/`nil`) or `""` (empty string) are dropped.
+2. Existing query parameters on `destination_url` that do not collide are **preserved**.
+3. Colliding query keys are **overwritten** by `utm_params`.
+4. Ports and `#fragment` anchors are **preserved** at the end of the reconstructed URL.
+
+For example, given:
+- `destination_url`: `https://example.com/checkout?plan=pro&utm_source=old#summary`
+- `utm_params`: `{"utm_source": "newsletter", "utm_medium": "email", "utm_content": null}`
+
+The resolved URL is:
+
+```text
+https://example.com/checkout?plan=pro&utm_source=newsletter&utm_medium=email#summary
+```
+
+## Password protection
+
+Pass a plaintext `password` when creating or updating a link — the manager automatically hashes it into `password_hash` using bcrypt/Laravel Hash and strips the plaintext key before persistence.
+
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    use Linkxtr\Links\Enums\LinkStatus;
+    use Linkxtr\Links\Facades\Links;
+
+    $vipLink = Links::create([
+        'slug' => 'vip-deck',
+        'destination_url' => 'https://example.com/pitch-deck',
+        'expires_at' => now()->addDays(7),
+        'max_clicks' => 100,
+        'password' => 'founder-preview-2026',
+    ]);
+
+    // Pause or update a link (automatically flushes cached slug)
+    Links::update($vipLink, [
+        'status' => LinkStatus::Paused,
+    ]);
+    ```
+
+    `RedirectController` renders `laravel-links::password-challenge` with HTTP `403`, verifies the password via `POST /l/vip-deck/verify` (`laravel-links.password.verify`), sets `laravel_links_auth_{uuid}` in the Laravel session, and redirects back to `/l/vip-deck`.
+  </Tab>
+
+  <Tab title="Rust">
+    ```rust
+    use chrono::{Duration, Utc};
+    use linkxtr_links::prelude::*;
+
+    let mut input = NewLink::new("vip-deck", "https://example.com/pitch-deck");
+    input.expires_at = Some(Utc::now() + Duration::days(7));
+    input.max_clicks = Some(100);
+    input.password = Some("founder-preview-2026".to_owned());
+
+    let vip = manager.create_link(input, &[])?;
+
+    // Pause a link and flush its cached slug
+    manager.update_link(
+        vip.id,
+        LinkUpdate {
+            status: Some(LinkStatus::Paused),
+            ..Default::default()
+        },
+        None,
+    )?;
+    ```
+
+    Both `LinksServiceProvider` (using `laravel::session`) and standalone `links_router` (using `laravel_links_auth_{uuid}` cookies) handle `GET /{prefix}/{slug}` and `POST /{prefix}/{slug}/verify` automatically.
+  </Tab>
+
+  <Tab title="Go">
+    ```go
+    import (
+    	"time"
+    	"golang.org/x/crypto/bcrypt"
+    	links "github.com/Linkxtr/laravel-links-go"
+    )
+
+    hashBytes, _ := bcrypt.GenerateFromPassword([]byte("founder-preview-2026"), bcrypt.DefaultCost)
+    hash := string(hashBytes)
+    expires := time.Now().UTC().Add(7 * 24 * time.Hour)
+    maxClicks := int64(100)
+
+    vip := &links.Link{
+    	Slug:           "vip-deck",
+    	DestinationURL: "https://example.com/pitch-deck",
+    	Status:         links.LinkStatusActive,
+    	RedirectType:   links.Redirect302,
+    	ExpiresAt:      &expires,
+    	MaxClicks:      &maxClicks,
+    	PasswordHash:   &hash,
+    }
+    _ = store.CreateLink(ctx, vip, nil)
+    ```
+
+    `links.NewServeMux(engine)` uses `MemorySessionStore` (or a custom `links.SessionStore`) and `laravellinks.Package()` uses `go.laravel.com/session` under the key `laravel_links_auth_{uuid}`.
+  </Tab>
+</Tabs>
+
+## XSS-safe HTML Pixel Bridge
+
+When a link has one or more active attached pixels (`is_active = true`), the redirect endpoint responds with **HTTP `200`** and renders an interstitial HTML Pixel Bridge before forwarding the visitor.
+
+### Supported providers
+
+| Provider | PHP (`PixelProvider`) | Rust (`PixelProvider`) | Go (`PixelProvider`) | Script rendered |
+|---|---|---|---|---|
+| **Meta** | `PixelProvider::Meta` | `PixelProvider::Meta` | `links.PixelProviderMeta` | `fbq('init', ...); fbq('track', 'PageView');` + `<noscript>` `<img>` |
+| **TikTok** | `PixelProvider::TikTok` | `PixelProvider::TikTok` | `links.PixelProviderTikTok` | `ttq.load(...); ttq.page();` |
+| **Google Analytics 4** | `PixelProvider::Ga4` | `PixelProvider::Ga4` | `links.PixelProviderGA4` | `gtag/js?id=...` + `gtag('config', ...);` |
+| **Snapchat** | `PixelProvider::Snapchat` | `PixelProvider::Snapchat` | `links.PixelProviderSnapchat` | `snaptr('init', ...); snaptr('track', 'PAGE_VIEW');` |
+| **Custom** | `PixelProvider::Custom` | `PixelProvider::Custom` | `links.PixelProviderCustom` | Inline `custom_script` (rendered **only** when `allow_custom_scripts = true`) |
+
+### Security & redirect timing guarantees
+
+- **Hex-escaped inline JS values**: Every `pixel_id` and `destinationUrl` embedded inside `<script>` blocks is encoded with hex escaping for `<`, `>`, `&`, `'`, and `"` (`JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT` in PHP, `encode_js_hex` in Rust, hex-escaped JSON in Go).
+- **HTML-escaped attributes**: Every URL interpolated into `<meta http-equiv="refresh">`, `<a href>`, and `<img src>` is HTML-escaped.
+- **Controlled delay & fallback**: Visitors are redirected via `setTimeout(function () { window.location.replace(destination); }, delay_ms)` (default `250` ms via `LARAVEL_LINKS_PIXEL_DELAY_MS`), backed by `<meta http-equiv="refresh">` and a `<noscript>` anchor link.
+- **Opt-in custom scripts**: `PixelProvider::Custom` scripts are completely suppressed unless `LARAVEL_LINKS_ALLOW_CUSTOM_SCRIPTS=true` (`allow_custom_scripts = true`).
+
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    use Linkxtr\Links\Enums\PixelProvider;
+    use Linkxtr\Links\Facades\Links;
+    use Linkxtr\Links\Models\LinkPixel;
+
+    $metaPixel = LinkPixel::query()->create([
+        'name' => 'Primary Meta Pixel',
+        'provider' => PixelProvider::Meta,
+        'pixel_id' => '123456789012345',
+        'is_active' => true,
+    ]);
+
+    $ga4Pixel = LinkPixel::query()->create([
+        'name' => 'Marketing GA4',
+        'provider' => PixelProvider::Ga4,
+        'pixel_id' => 'G-XXXXXXXXXX',
+        'is_active' => true,
+    ]);
+
+    $link = Links::create([
+        'slug' => 'app-download',
+        'destination_url' => 'https://apps.apple.com/app/id123456789',
+    ], [$metaPixel->id, $ga4Pixel->id]);
+    ```
+  </Tab>
+
+  <Tab title="Rust">
+    ```rust
+    use linkxtr_links::prelude::*;
+
+    let meta = manager.create_pixel(NewLinkPixel::new(
+        "Primary Meta Pixel",
+        PixelProvider::Meta,
+        "123456789012345",
+    ))?;
+    let ga4 = manager.create_pixel(NewLinkPixel::new(
+        "Marketing GA4",
+        PixelProvider::Ga4,
+        "G-XXXXXXXXXX",
+    ))?;
+
+    let link = manager.create_link(
+        NewLink::new("app-download", "https://apps.apple.com/app/id123456789"),
+        &[meta.id, ga4.id],
+    )?;
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    ```go
+    meta := &links.LinkPixel{
+    	Name:     "Primary Meta Pixel",
+    	Provider: links.PixelProviderMeta,
+    	PixelID:  "123456789012345",
+    	IsActive: true,
+    }
+    _ = store.CreatePixel(ctx, meta)
+
+    ga4 := &links.LinkPixel{
+    	Name:     "Marketing GA4",
+    	Provider: links.PixelProviderGA4,
+    	PixelID:  "G-XXXXXXXXXX",
+    	IsActive: true,
+    }
+    _ = store.CreatePixel(ctx, ga4)
+
+    _ = store.CreateLink(ctx, &links.Link{
+    	Slug:           "app-download",
+    	DestinationURL: "https://apps.apple.com/app/id123456789",
+    }, []int64{meta.ID, ga4.ID})
+    ```
+  </Tab>
+</Tabs>

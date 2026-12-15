@@ -1,0 +1,47 @@
+---
+title: "Filament Links Plugin"
+sidebarTitle: "Introduction"
+description: "Drop-in Filament v5 admin UI for branded short links, print-ready QR codes, retargeting pixels, and funnel analytics, powered by linkxtr/laravel-links."
+---
+
+**Filament Links** (`linkxtr/filament-links`) brings a complete, production-ready Filament v5 admin interface on top of [`linkxtr/laravel-links`](/links/introduction) and [`linkxtr/filament-qrcode`](/filament/introduction).
+
+Zero duplicated redirect engines and zero extra database tables — just drop-in Filament v5 resources, a live QR export modal, and five marketing analytics widgets.
+
+<CardGroup cols={2}>
+  <Card title="LinkResource" icon="link" href="/filament-links/resources-and-qr-action">
+    Full short-link CRUD with a 5-field UTM Builder, non-overwriting password updates, click limits, and inline `QrCodeColumn`.
+  </Card>
+  <Card title="Campaign & Pixel Resources" icon="bullhorn" href="/filament-links/resources-and-qr-action">
+    Manage `CampaignResource` schedules/UTMs and `PixelResource` (`Meta`, `TikTok`, `Ga4`, `Snapchat`, gated `Custom`).
+  </Card>
+  <Card title="BuildQrCodeAction" icon="qrcode" href="/filament-links/resources-and-qr-action">
+    Live modal SVG preview with `?src=qr` attribution and extension-safe SVG vector or 1024px PNG downloads.
+  </Card>
+  <Card title="5 Analytics Widgets" icon="chart-mixed" href="/filament-links/analytics-widgets">
+    KPI overview stats, daily trend chart, device/UTM doughnut chart, country × link matrix, and top links leaderboard.
+  </Card>
+</CardGroup>
+
+## Why `linkxtr/filament-links` vs. building DIY?
+
+| Capability | Building DIY | `linkxtr/filament-links` |
+|---|---|---|
+| **Short Link CRUD + UTM Builder** | Custom forms, slug generators, JSON casts, password hashing edge cases | Ready out of the box with non-overwriting password updates |
+| **QR Attribution (`?src=qr`)** | Manual URL assembly & broken binary downloads | Live `QrCodeColumn` + `BuildQrCodeAction` modal (1024px PNG & vector SVG) |
+| **Extension-safe PNG exports** | Uncaught GD/Imagick exceptions in production | Automatic `ext-gd` / `ext-imagick` check with friendly Filament warning |
+| **Retargeting pixels** | Ad-hoc Blade snippets & XSS risks | `PixelResource` backed by `PixelScriptRenderer` + gated custom scripts |
+| **Funnel & Geo analytics** | Slow hand-written SQL charts | 5 pre-built Filament v5 widgets backed by `Links::analytics()` |
+| **Multi-tenancy** | Repeating tenant scopes across resources & widgets | Built-in `->tenantAware()` scoping across every query and dashboard widget |
+
+## Compatibility matrix
+
+| Requirement | Supported versions |
+|---|---|
+| **PHP** | `^8.4` (`8.4`, `8.5`, `8.6`) |
+| **Laravel** | `12.x`, `13.x` |
+| **Filament** | `^5.0` |
+| **Links Engine** | `linkxtr/laravel-links ^1.0` (installed automatically) |
+| **QR UI Engine** | `linkxtr/filament-qrcode ^1.0` (installed automatically) |
+
+Proceed to [Installation](/filament-links/installation) to add the plugin to your Filament panel.

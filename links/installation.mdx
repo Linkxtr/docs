@@ -1,0 +1,179 @@
+---
+title: "Install Linkxtr Links"
+sidebarTitle: "Installation"
+description: "Install Linkxtr Links in PHP (linkxtr/laravel-links), Rust (linkxtr-links), or Go (laravel-links-go) and set up database migrations and routing."
+---
+
+Choose your runtime below to install the package, initialize the 5-table `SPEC.md` schema, and wire up routing.
+
+<Tabs>
+  <Tab title="PHP">
+    `linkxtr/laravel-links` requires **PHP 8.3+** and **Laravel 12 or 13**.
+
+    <Steps>
+      <Step title="Require the package">
+        Install via Composer from your Laravel project root:
+
+        ```bash
+        composer require linkxtr/laravel-links
+        ```
+
+        Laravel automatically discovers `LinksServiceProvider` and the `Links` facade alias (`Linkxtr\Links\Facades\Links`).
+      </Step>
+
+      <Step title="Publish configuration and migrations">
+        Publish the config file and database migration stub, then run migrations:
+
+        ```bash
+        php artisan vendor:publish --tag=laravel-links-config
+        php artisan vendor:publish --tag=laravel-links-migrations
+        php artisan migrate
+        ```
+
+        Optionally publish the Blade views (`pixel-bridge.blade.php` and `password-challenge.blade.php`) to customize their HTML/styling:
+
+        ```bash
+        php artisan vendor:publish --tag=laravel-links-views
+        ```
+
+        <Tip>
+          You can publish config, migrations, and views together in one command with `php artisan vendor:publish --tag=laravel-links`.
+        </Tip>
+      </Step>
+
+      <Step title="Install MaxMind reader (optional)">
+        If you plan to use the `maxmind` GeoIP driver instead of the default `cloudflare` edge header driver, require the suggested reader package:
+
+        ```bash
+        composer require geoip2/geoip2
+        ```
+      </Step>
+    </Steps>
+  </Tab>
+
+  <Tab title="Rust">
+    `linkxtr-links` requires **Rust 1.99+** (Edition `2024`) and is compiled with `#![forbid(unsafe_code)]`.
+
+    ### Install the crate
+
+    <CodeGroup>
+      ```bash Laravel for Rust, SQLite & Axum (default)
+      cargo add linkxtr-links
+      ```
+
+      ```bash Pure-Rust Headless Core
+      cargo add linkxtr-links --no-default-features
+      ```
+    </CodeGroup>
+
+    ### Feature flags
+
+    | Feature | Default | Description |
+    |---|---|---|
+    | `laravel` | Yes | Enables `LinksServiceProvider`, `LARAVEL_LINKS_*` env loading, `laravel::session` routes, and `axum` |
+    | `sqlite` | Yes | Enables `SqliteLinkStore` backed by bundled `rusqlite` |
+    | `axum` | Yes | Enables standalone `links_router` and `axum::response::IntoResponse` for `ResolutionOutcome` |
+
+    ### Wire up Laravel for Rust or Axum
+
+    <CodeGroup>
+      ```rust Laravel for Rust (LinksServiceProvider)
+      use std::process::ExitCode;
+      use laravel::Application;
+      use linkxtr_links::laravel::LinksServiceProvider;
+
+      fn main() -> ExitCode {
+          Application::configure()
+              .with_providers(|providers| {
+                  providers.add(LinksServiceProvider);
+              })
+              .run()
+      }
+      ```
+
+      ```rust Standalone Axum (links_router)
+      use std::sync::Arc;
+      use linkxtr_links::prelude::*;
+
+      let store = Arc::new(SqliteLinkStore::open("links.db")?);
+      let manager = Arc::new(LinkManager::from_config(LinksConfig::default(), store));
+      let app = links_router(LinksRouterState::new(manager));
+      ```
+    </CodeGroup>
+
+    `LinksServiceProvider` loads `LARAVEL_LINKS_*` settings, binds `dyn LinkStore`, `LinkManager`, and `ClickWorker`, and auto-registers `GET /{prefix}/{slug}` and `POST /{prefix}/{slug}/verify` when `routes_enabled` is `true`.
+  </Tab>
+
+  <Tab title="Go">
+    `github.com/Linkxtr/laravel-links-go` requires **Go 1.27+** and builds with `CGO_ENABLED=0` (100% pure Go, including `modernc.org/sqlite`).
+
+    ### Install the module
+
+    ```bash
+    go get github.com/Linkxtr/laravel-links-go@v0.1.0
+    ```
+
+    ### Choose your integration mode
+
+    <CodeGroup>
+      ```go Laravel for Go (laravellinks.Package)
+      package main
+
+      import (
+      	laravel "go.laravel.com"
+
+      	"github.com/Linkxtr/laravel-links-go/laravellinks"
+      )
+
+      func main() {
+      	laravel.Run(laravel.Options{
+      		Packages: []laravel.Package{
+      			laravellinks.Package(),
+      		},
+      	})
+      }
+      ```
+
+      ```go Standalone net/http (links.NewServeMux)
+      package main
+
+      import (
+      	"context"
+      	"database/sql"
+      	"log"
+      	"net/http"
+
+      	_ "modernc.org/sqlite"
+
+      	links "github.com/Linkxtr/laravel-links-go"
+      )
+
+      func main() {
+      	ctx := context.Background()
+      	db, err := sql.Open("sqlite", "file:links.db?_pragma=foreign_keys(1)")
+      	if err != nil {
+      		log.Fatal(err)
+      	}
+      	defer db.Close()
+
+      	store, err := links.NewSQLStore(db, links.DialectSQLite)
+      	if err != nil {
+      		log.Fatal(err)
+      	}
+      	if err := store.Migrate(ctx); err != nil {
+      		log.Fatal(err)
+      	}
+
+      	engine := links.NewRedirectionEngine(store)
+      	defer engine.Close()
+
+      	log.Fatal(http.ListenAndServe(":8080", links.NewServeMux(engine)))
+      }
+      ```
+    </CodeGroup>
+
+    When `laravellinks.Package()` is registered, it loads `LARAVEL_LINKS_*` environment variables, binds `*links.RedirectionEngine` and `*links.Analytics`, registers the `short_url` template helper, and mounts `laravel-links.redirect` and `laravel-links.password.verify`.
+  </Tab>
+</Tabs>
+
+Continue to the [Quickstart](/links/quickstart) to create your first campaign, retargeting pixel, and short link.

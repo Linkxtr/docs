@@ -1,0 +1,114 @@
+---
+title: "Install Filament Links"
+sidebarTitle: "Installation"
+description: "Install linkxtr/filament-links with Composer, run laravel-links migrations, register FilamentLinksPlugin, and customize plugin options."
+---
+
+Install **Filament Links** (`linkxtr/filament-links`) in your Laravel 12/13 & Filament v5 application using Composer.
+
+## Requirements
+
+- **PHP**: `^8.4`
+- **Laravel**: `12.x` or `13.x`
+- **Filament**: `^5.0`
+- **Core packages**: `linkxtr/laravel-links ^1.0` and `linkxtr/filament-qrcode ^1.0` (resolved automatically)
+
+<Steps>
+  <Step title="Install via Composer">
+    Run Composer from your project root:
+
+    ```bash
+    composer require linkxtr/filament-links
+    ```
+  </Step>
+
+  <Step title="Publish and run laravel-links migrations">
+    If you have not already published and run the underlying `linkxtr/laravel-links` migrations:
+
+    ```bash
+    php artisan vendor:publish --tag="laravel-links-migrations"
+    php artisan migrate
+    ```
+  </Step>
+
+  <Step title="Register FilamentLinksPlugin on your panel">
+    Add `FilamentLinksPlugin::make()` inside your `PanelProvider` (for example `app/Providers/Filament/AdminPanelProvider.php`):
+
+    ```php app/Providers/Filament/AdminPanelProvider.php
+    namespace App\Providers\Filament;
+
+    use Filament\Panel;
+    use Filament\PanelProvider;
+    use Linkxtr\FilamentLinks\FilamentLinksPlugin;
+
+    final class AdminPanelProvider extends PanelProvider
+    {
+        public function panel(Panel $panel): Panel
+        {
+            return $panel
+                ->default()
+                ->id('admin')
+                ->path('admin')
+                ->plugin(
+                    FilamentLinksPlugin::make()
+                        ->links()
+                        ->campaigns()
+                        ->pixels()
+                        ->analytics()
+                        ->navigationGroup('Marketing')
+                        ->tenantAware(),
+                );
+        }
+    }
+    ```
+  </Step>
+
+  <Step title="Publish configuration & views (optional)">
+    Customize navigation defaults, random slug length, QR preview/export sizes, or widget windows:
+
+    ```bash
+    php artisan vendor:publish --tag="filament-links-config"
+    php artisan vendor:publish --tag="filament-links-views"
+    ```
+  </Step>
+</Steps>
+
+## Fluent plugin toggles
+
+Every feature on `FilamentLinksPlugin` can be toggled fluently per panel:
+
+| Method | Default | Purpose |
+|---|---|---|
+| `->links(bool $condition = true)` | `true` | Enable or disable `LinkResource` |
+| `->campaigns(bool $condition = true)` | `true` | Enable or disable `CampaignResource` |
+| `->pixels(bool $condition = true)` | `true` | Enable or disable `PixelResource` |
+| `->analytics(bool $condition = true)` | `true` | Register all 5 analytics dashboard widgets |
+| `->navigationGroup(?string $group = null)` | `null` | Override navigation group (falls back to `config('filament-links.navigation.group')`, default `'Links'`) |
+| `->tenantAware(bool $condition = true)` | `true` | Scope all resources and widgets to `Filament::getTenant()` when tenancy is active |
+
+You can inspect the active plugin instance anywhere via `FilamentLinksPlugin::get()` or `FilamentLinksPlugin::find()`.
+
+## Configuration file (`config/filament-links.php`)
+
+```php config/filament-links.php
+return [
+    'navigation' => [
+        'group' => env('FILAMENT_LINKS_NAVIGATION_GROUP', 'Links'),
+        'sort' => 10,
+    ],
+    'slug_length' => (int) env('FILAMENT_LINKS_SLUG_LENGTH', 6),
+    'qr' => [
+        'preview_size' => (int) env('FILAMENT_LINKS_QR_PREVIEW_SIZE', 240),
+        'download_size' => (int) env('FILAMENT_LINKS_QR_DOWNLOAD_SIZE', 1024),
+        'margin' => (int) env('FILAMENT_LINKS_QR_MARGIN', 2),
+    ],
+    'analytics' => [
+        'trend_days' => (int) env('FILAMENT_LINKS_ANALYTICS_TREND_DAYS', 30),
+        'top_links_limit' => (int) env('FILAMENT_LINKS_TOP_LINKS_LIMIT', 10),
+    ],
+];
+```
+
+<Note>
+  To allow editing custom inline `<script>` tags inside `PixelResource`, opt in explicitly in `.env` with `LARAVEL_LINKS_ALLOW_CUSTOM_SCRIPTS=true`.
+</Note>

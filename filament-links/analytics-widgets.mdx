@@ -1,0 +1,67 @@
+---
+title: "Marketing Analytics Widgets"
+sidebarTitle: "Analytics Widgets"
+description: "Five pre-built Filament v5 dashboard widgets backed by Links::analytics(), with tenant-aware scoping and configurable time windows."
+---
+
+When `->analytics()` is enabled on `FilamentLinksPlugin` (default `true`), five Filament v5 widgets are registered automatically on your panel and scoped to `Filament::getTenant()` via `PanelTenantResolver`.
+
+## Widget catalog
+
+| Widget class | Type | Data source | Features |
+|---|---|---|---|
+| `ClicksOverviewStatsWidget` | `StatsOverviewWidget` | `LinkClick` & `Link` | 4 KPI cards: **Total Clicks**, **Unique Visitors** (distinct `ip_hash`), **QR Scans** (with direct clicks subtitle), and **Active Links** (non-expired) |
+| `ClicksTrendChartWidget` | `ChartWidget` (`line`) | `Links::analytics()->clicksPerDay()` | Multi-series line chart (**Total Clicks**, **Unique Visitors**, **QR Scans**) with `7` / `30` / `90` day filter |
+| `SourceDeviceChartWidget` | `ChartWidget` (`doughnut`) | `LinkClick` + `DeviceType` | Interactive doughnut chart toggling between **By Device** and **By UTM Source** |
+| `CountryLinkMatrixWidget` | `TableWidget` (`full` span) | `Links::analytics()->countryByLinkMatrix()` | Country × Link attribution table with country badge, slug badge, copyable short URL, total clicks, and unique visitors |
+| `LinkPerformanceTableWidget` | `TableWidget` (`full` span) | `Link` + `BuildQrCodeAction` | Top-performing links leaderboard ordered by `clicks_count DESC`, showing campaign badge, total clicks, `qr_scans_count`, and `BuildQrCodeAction` |
+
+## Customizing dashboard placement
+
+If you want to arrange the widgets manually on a custom Filament Dashboard or Resource page instead of registering them globally on the panel:
+
+1. Disable automatic panel widget registration on the plugin:
+
+```php app/Providers/Filament/AdminPanelProvider.php
+FilamentLinksPlugin::make()
+    ->analytics(false);
+```
+
+2. Return the specific widgets you want from your custom dashboard or page:
+
+```php app/Filament/Pages/LinksDashboard.php
+namespace App\Filament\Pages;
+
+use Filament\Pages\Dashboard;
+use Linkxtr\FilamentLinks\Widgets\ClicksOverviewStatsWidget;
+use Linkxtr\FilamentLinks\Widgets\ClicksTrendChartWidget;
+use Linkxtr\FilamentLinks\Widgets\CountryLinkMatrixWidget;
+use Linkxtr\FilamentLinks\Widgets\LinkPerformanceTableWidget;
+use Linkxtr\FilamentLinks\Widgets\SourceDeviceChartWidget;
+
+final class LinksDashboard extends Dashboard
+{
+    public function getWidgets(): array
+    {
+        return [
+            ClicksOverviewStatsWidget::class,
+            ClicksTrendChartWidget::class,
+            SourceDeviceChartWidget::class,
+            CountryLinkMatrixWidget::class,
+            LinkPerformanceTableWidget::class,
+        ];
+    }
+}
+```
+
+## Widget configuration defaults
+
+Adjust the default trend lookback window and top-links table row limit in `config/filament-links.php` or `.env`:
+
+```dotenv .env
+FILAMENT_LINKS_ANALYTICS_TREND_DAYS=30
+FILAMENT_LINKS_TOP_LINKS_LIMIT=10
+```
+
+- `analytics.trend_days` (`FILAMENT_LINKS_ANALYTICS_TREND_DAYS`, default `30`): Default number of days queried by `ClicksTrendChartWidget` when no filter is active.
+- `analytics.top_links_limit` (`FILAMENT_LINKS_TOP_LINKS_LIMIT`, default `10`): Maximum rows displayed in `LinkPerformanceTableWidget`.

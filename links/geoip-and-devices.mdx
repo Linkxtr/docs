@@ -1,0 +1,120 @@
+---
+title: "GeoIP & Device Detection"
+sidebarTitle: "GeoIP & Devices"
+description: "Edge Cloudflare/CloudFront GeoIP, local MaxMind .mmdb support, LightweightAgentDetector UA parsing, and custom detector contracts across PHP, Rust, and Go."
+---
+
+Linkxtr Links ships zero-cost edge GeoIP and in-memory User-Agent classification out of the box—with clean contracts so you can plug in custom databases, device parsers, or cache backends.
+
+## Built-in GeoIP drivers (`geo.driver`)
+
+Configure the active GeoIP driver via `LARAVEL_LINKS_GEO_DRIVER`:
+
+| Driver | Implementation | Behavior |
+|---|---|---|
+| `cloudflare` *(default)* | `CloudflareGeoDetector` | Zero-cost edge header detection (`CF-IPCountry` -> `CloudFront-Viewer-Country` -> `X-Country-Code`; `CF-IPCity` -> `CloudFront-Viewer-City` -> `X-City`). Country codes must match `^[A-Za-z]{2}$` (normalized uppercase); city names are trimmed and capped at 100 characters. |
+| `maxmind` | `MaxMindGeoDetector` | Reads a local MaxMind `.mmdb` City database (`LARAVEL_LINKS_MAXMIND_DATABASE_PATH`) using the transient client IP. Gracefully returns empty `(null, null)` if the IP, `.mmdb` file, or reader is unavailable. |
+| `null` | `NullGeoDetector` | Disables GeoIP resolution and always returns empty `(null, null)`. |
+
+<Note>
+  For MaxMind in PHP, install `composer require geoip2/geoip2`. In Rust and Go, `MaxMindGeoDetector` accepts a `MaxMindReader` trait/interface (or `MaxMindOpener` in Go) so you never pull in unwanted C or binary dependencies unless you opt in.
+</Note>
+
+## `LightweightAgentDetector` (User-Agent parsing)
+
+Instead of shipping multi-hundred-megabyte UA regex databases, `LightweightAgentDetector` runs deterministic in-memory heuristics matching `SPEC.md`:
+
+1. **Empty User-Agent** -> `device_type: other`, `os: null`, `browser: null`, `is_robot: false`.
+2. **Bots & Crawlers** -> Matches `(bot|crawler|spider|slurp|facebookexternalhit|twitterbot|slackbot|whatsapp|telegrambot|curl|wget|python|guzzle)` case-insensitively -> `device_type: bot`, `is_robot: true`.
+3. **Device Type Precedence** -> `tablet` (iPad, tablet, Kindle, PlayBook, Silk, Android without Mobile, Windows Touch without Phone) -> `mobile` -> `desktop`.
+4. **Operating System Precedence** -> `Windows 10/11` -> `Windows` -> `iOS` -> `Android` -> `macOS` -> `ChromeOS` -> `Linux` -> `null`.
+5. **Browser Precedence** -> `Edge` (`edg`) -> `Opera` (`opr|opera`) -> `Chrome` (`chrome|crios`) -> `Firefox` (`firefox|fxios`) -> `Safari` (`safari`) -> `null`.
+
+## Swapping custom GeoIP, device & cache implementations
+
+<Tabs>
+  <Tab title="PHP">
+    Bind your own implementations to the contracts in `AppServiceProvider::register()`:
+
+    - `Linkxtr\Links\Contracts\GeoDetectorContract`: `detect(array $headers, ?string $ipAddress = null): GeoLocation`
+    - `Linkxtr\Links\Contracts\DeviceDetectorContract`: `detect(string $userAgent): ClientDeviceProfile`
+    - `Linkxtr\Links\Contracts\LinkCacheContract`: `get(string $key): ?CachedLink`, `put(string $key, CachedLink $link): void`, `forget(string $key): void`
+
+    ```php app/Providers/AppServiceProvider.php
+    use Linkxtr\Links\Contracts\DeviceDetectorContract;
+    use Linkxtr\Links\Contracts\GeoDetectorContract;
+    use Linkxtr\Links\Contracts\LinkCacheContract;
+
+    public function register(): void
+    {
+        $this->app->singleton(GeoDetectorContract::class, CustomGeoDetector::class);
+        $this->app->singleton(DeviceDetectorContract::class, CustomDeviceDetector::class);
+        $this->app->singleton(LinkCacheContract::class, CustomLinkCache::class);
+    }
+    ```
+  </Tab>
+
+  <Tab title="Rust">
+    Implement `GeoDetector`, `DeviceDetector`, `MaxMindReader`, or `LinkCache` and pass them to `LinkManager::with_drivers(...)`:
+
+    ```rust
+    use std::path::Path;
+    use std::sync::Arc;
+    use http::HeaderMap;
+    use linkxtr_links::prelude::*;
+
+    struct CustomGeo;
+
+    impl GeoDetector for CustomGeo {
+        fn detect(&self, _headers: &HeaderMap, _ip: Option<&str>) -> GeoLocation {
+            GeoLocation {
+                country_code: Some("US".to_owned()),
+                city: Some("New York".to_owned()),
+            }
+        }
+    }
+
+    let store = Arc::new(SqliteLinkStore::in_memory()?);
+    let manager = LinkManager::with_drivers(
+        LinksConfig::default(),
+        store,
+        Arc::new(InMemoryLinkCache::new()),
+        Arc::new(CustomGeo),
+        Arc::new(LightweightAgentDetector),
+    );
+    ```
+
+    If using `MaxMindGeoDetector` directly, pass an `Arc<dyn MaxMindReader>` to `MaxMindGeoDetector::new(Some(path), Some(reader))`.
+  </Tab>
+
+  <Tab title="Go">
+    Implement `links.GeoDetector`, `links.DeviceDetector`, `links.MaxMindReader`, or `links.LinkCache` and inject them via `EngineOption` (standalone) or `laravellinks.Option` (Laravel for Go):
+
+    <CodeGroup>
+      ```go Standalone RedirectionEngine
+      geo := links.NewMaxMindGeoDetector("/path/to/GeoLite2-City.mmdb", links.MaxMindReaderFunc(
+          func(ip net.IP) (string, string, error) {
+              // Call your preferred .mmdb reader
+              return "DE", "Berlin", nil
+          },
+      ))
+
+      engine := links.NewRedirectionEngine(
+          store,
+          links.WithGeoDetector(geo),
+          links.WithDeviceDetector(links.LightweightAgentDetector{}),
+          links.WithCache(links.NewMemoryLinkCache()),
+      )
+      ```
+
+      ```go Laravel for Go (laravellinks.Package)
+      laravellinks.Package(
+          laravellinks.WithMaxMindOpener(func(dbPath string) (links.MaxMindReader, error) {
+              return openCustomMMDB(dbPath)
+          }),
+          laravellinks.WithDeviceDetector(customDeviceDetector),
+      )
+      ```
+    </CodeGroup>
+  </Tab>
+</Tabs>

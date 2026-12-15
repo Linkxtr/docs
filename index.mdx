@@ -1,22 +1,25 @@
 ---
 title: "Linkxtr Open Source Documentation"
 sidebarTitle: "Home"
-description: "Product-first documentation for Linkxtr QR Code (PHP, Rust, and Go), Filament QR Code, and upcoming developer tools."
+description: "Product-first documentation for Linkxtr QR Code, Linkxtr Links (PHP, Rust, and Go), Filament QR Code, and Filament Links."
 ---
 
-Welcome to **Linkxtr Docs** — the unified documentation hub for Linkxtr's open-source QR code ecosystem across **PHP** (`linkxtr/laravel-qrcode`), **Rust** (`linkxtr-qrcode`), and **Go** (`github.com/Linkxtr/laravel-qrcode-go`), plus **Filament QR Code** (`linkxtr/filament-qrcode`).
+Welcome to **Linkxtr Docs** — the unified documentation hub for Linkxtr's open-source ecosystem across **PHP**, **Rust**, and **Go**: **QR Code** (`linkxtr/laravel-qrcode`, `linkxtr-qrcode`, `laravel-qrcode-go`), **Links** (`linkxtr/laravel-links`, `linkxtr-links`, `laravel-links-go`), **Filament QR Code** (`linkxtr/filament-qrcode`), and **Filament Links** (`linkxtr/filament-links`).
 
 ## Products
 
-<CardGroup cols={3}>
+<CardGroup cols={2}>
   <Card title="QR Code" icon="qrcode" href="/introduction">
     Immutable, fluent QR code generation with full feature parity across **PHP** (`linkxtr/laravel-qrcode`), **Rust** (`linkxtr-qrcode`), and **Go** (`laravel-qrcode-go`).
   </Card>
   <Card title="Filament QR Code" icon="table-cells" href="/filament/introduction">
     **v1.0.0 Live** — Native table columns, infolist entries, reactive form fields, and ZIP batch exports for Filament 5 (PHP 8.4+), with **Filament for Rust** planned.
   </Card>
-  <Card title="Links" icon="link">
-    **Coming Soon** — High-throughput link management, analytics, and branded short URLs across the Linkxtr ecosystem.
+  <Card title="Links" icon="link" href="/links/introduction">
+    Headless short links, XSS-safe retargeting pixel bridges, privacy-first click tracking, and portable funnel analytics across **PHP** (`linkxtr/laravel-links`), **Rust** (`linkxtr-links`), and **Go** (`laravel-links-go`).
+  </Card>
+  <Card title="Filament Links" icon="chart-mixed" href="/filament-links/introduction">
+    Drop-in Filament v5 admin UI (`linkxtr/filament-links`) for short links, campaigns, retargeting pixels, `BuildQrCodeAction`, and 5 analytics widgets.
   </Card>
 </CardGroup>
 
@@ -197,6 +200,23 @@ Pick your runtime below — your selected language tab stays synced across every
   </Card>
   <Card title="Data Types" icon="shapes" href="/data-types/overview">
     Encode WiFi credentials, vCards, geo coordinates, crypto addresses, and calendar events.
+  </Card>
+</CardGroup>
+
+## Explore Links & Filament Links
+
+<CardGroup cols={2}>
+  <Card title="Links Introduction" icon="link" href="/links/introduction">
+    Compare DIY vs. Linkxtr Links, trace the click resolution lifecycle, and review PHP, Rust, and Go parity.
+  </Card>
+  <Card title="Links Quickstart" icon="bolt" href="/links/quickstart">
+    Create campaigns, attach pixels, track `?src=qr` scans, and query funnel analytics in five minutes.
+  </Card>
+  <Card title="Filament Links" icon="table-cells" href="/filament-links/introduction">
+    Drop-in Filament v5 resources (`LinkResource`, `CampaignResource`, `PixelResource`) and `BuildQrCodeAction`.
+  </Card>
+  <Card title="Analytics Widgets" icon="chart-line" href="/filament-links/analytics-widgets">
+    Five pre-built Filament v5 dashboard widgets backed by `Links::analytics()` with tenant-aware scoping.
   </Card>
 </CardGroup>
 

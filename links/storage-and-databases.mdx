@@ -1,0 +1,100 @@
+---
+title: "Storage & Cross-Database Support"
+sidebarTitle: "Storage & Databases"
+description: "SPEC.md 5-table schema and portable cross-database behavior verified across SQLite, MySQL, MariaDB, PostgreSQL, and SQL Server."
+---
+
+All three Linkxtr Links runtimes share the exact same 5-table relational schema and support **SQLite**, **MySQL**, **MariaDB**, **PostgreSQL**, and **SQL Server** without dialect-specific `ENUM` columns or fragile raw SQL expressions.
+
+## The 5-table schema
+
+| Table | Default name | Purpose |
+|---|---|---|
+| **Campaigns** | `link_campaigns` | Groups short links under marketing campaigns with default UTMs and `starts_at` / `ends_at` windows (soft-deletable). |
+| **Links** | `links` | Stores `slug` (case-sensitive unique), `destination_url`, `utm_params` JSON, `status`, `redirect_type`, `expires_at`, `max_clicks`, `clicks_count`, `password_hash`, and `qr_options` (soft-deletable). |
+| **Pixels** | `link_pixels` | Stores retargeting pixel definitions (`meta`, `tiktok`, `ga4`, `snapchat`, `custom`) and `is_active` state (soft-deletable). |
+| **Link-Pixel Pivot** | `link_pixel` | Many-to-many join between `links` and `link_pixels` with unique index `uq_link_pixel (link_id, link_pixel_id)`. |
+| **Click Events** | `link_clicks` | Stores anonymized click events (`ip_hash`, `country_code`, `city`, `device_type`, `os`, `browser`, `referrer_domain`, `is_robot`, `is_qr_scan`, `created_at`) with composite analytics indexes. |
+
+### Composite analytics indexes on `link_clicks`
+
+- `idx_clicks_link_time (link_id, created_at)`
+- `idx_clicks_campaign_time (campaign_id, created_at)`
+- `idx_clicks_link_country (link_id, country_code)`
+- `idx_clicks_link_device (link_id, device_type)`
+- `idx_clicks_link_referrer (link_id, referrer_domain)`
+
+## Cross-database dialect guarantees
+
+| Dialect | Identifier quoting | Case-sensitive slug collation | JSON column type | SQL Server / FK safety |
+|---|---|---|---|---|
+| **SQLite** | `"ident"` | Binary default (`TEXT UNIQUE`) | `TEXT` | `ON DELETE SET NULL` |
+| **MySQL 8+** | `` `ident` `` | `VARCHAR(64) ... utf8mb4_bin` | `JSON` | `ON DELETE SET NULL` |
+| **MariaDB 10.6+** | `` `ident` `` | `VARCHAR(64) ... utf8mb4_bin` | `JSON` | `ON DELETE SET NULL` |
+| **PostgreSQL 14+** | `"ident"` | Binary default (`VARCHAR(64)`) | `JSONB` | `ON DELETE SET NULL` |
+| **SQL Server** | `[ident]` | `NVARCHAR(64) COLLATE Latin1_General_BIN2` | `NVARCHAR(MAX)` | `link_clicks.campaign_id` uses `ON DELETE NO ACTION` to avoid multiple cascade paths |
+
+## Using storage backends per runtime
+
+<Tabs>
+  <Tab title="PHP">
+    `linkxtr/laravel-links` uses Laravel's Schema Builder and Eloquent ORM across every Laravel database driver (**SQLite**, **MySQL**, **MariaDB**, **PostgreSQL**, and **SQL Server**).
+
+    Customize table names in `config/laravel-links.php` before running `php artisan migrate`:
+
+    ```php config/laravel-links.php
+    'table_names' => [
+        'links' => 'links',
+        'link_campaigns' => 'link_campaigns',
+        'link_pixels' => 'link_pixels',
+        'link_pixel' => 'link_pixel',
+        'link_clicks' => 'link_clicks',
+    ],
+    ```
+
+    ```bash
+    php artisan vendor:publish --tag=laravel-links-migrations
+    php artisan migrate
+    ```
+  </Tab>
+
+  <Tab title="Rust">
+    `linkxtr-links` provides:
+    - **`SqliteLinkStore`**: Bundled `rusqlite` SQLite store (`SqliteLinkStore::in_memory()` or `SqliteLinkStore::open("links.db")`) that runs migrations automatically.
+    - **`InMemoryStore`**: Thread-safe in-memory `LinkStore` for unit tests and zero-I/O workloads.
+    - **`SqlSchema` & `SqlQueryBuilder`**: Generate dialect-accurate DDL (`up_sql()` / `down_sql()`) and parameterized queries (`$1`, `?`, `@p1`) for `SqlDialect::{Sqlite, Mysql, MariaDb, Postgres, SqlServer}`:
+
+    ```rust
+    use linkxtr_links::config::TableNames;
+    use linkxtr_links::store::{SqlDialect, SqlQueryBuilder, SqlSchema};
+
+    let schema = SqlSchema::new(SqlDialect::Postgres, TableNames::default(), "tenant_id");
+    let up_sql = schema.up_sql();
+
+    let qb = SqlQueryBuilder::new(SqlDialect::Postgres, TableNames::default(), "tenant_id");
+    let stmt = qb.find_link_by_slug("spring-launch", Some("acme"));
+    assert!(stmt.sql.contains("$1"));
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    `laravel-links-go` provides:
+    - **`SQLStore`**: Implements `LinkStore` on standard `database/sql` across all 5 dialects (`DialectSQLite`, `DialectMySQL`, `DialectMariaDB`, `DialectPostgres`, `DialectSQLServer`), with automatic placeholder rebinding (`?`, `$1`, `@p1`).
+    - **`SQLSchema`**: Run `store.Migrate(ctx)` / `store.Rollback(ctx)` or `NewSQLSchema(dialect, tables)`.
+    - **`MemoryStore`**: Thread-safe `sync.RWMutex` store (`links.NewMemoryStore()`) for standalone apps and tests.
+
+    ```go
+    store, err := links.NewSQLStore(
+        db,
+        links.DialectPostgres,
+        links.WithTenancyColumn("workspace_id"),
+    )
+    if err != nil {
+        log.Fatal(err)
+    }
+    if err := store.Migrate(ctx); err != nil {
+        log.Fatal(err)
+    }
+    ```
+  </Tab>
+</Tabs>

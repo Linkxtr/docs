@@ -1,0 +1,125 @@
+---
+title: "Multi-Tenancy & Configuration Reference"
+sidebarTitle: "Multi-Tenancy & Config"
+description: "Isolate links, campaigns, pixels, clicks, and cache keys per tenant, track polymorphic owners, and configure every LARAVEL_LINKS_* setting."
+---
+
+Linkxtr Links supports optional **multi-tenant isolation** and **polymorphic ownership** across all core tables (`links`, `link_campaigns`, `link_pixels`, `link_clicks`) as well as cache keys and analytics queries.
+
+## Multi-tenancy & polymorphic ownership
+
+When tenant scoping is active:
+- Cache keys automatically isolate slugs as `{cache_prefix}{tenant_id}:{slug}` (instead of `{cache_prefix}{slug}`).
+- Queries, link resolution, and analytics methods accept an explicit `tenant_id` (and customizable `tenancy.column`, default `'tenant_id'`).
+- All core tables include nullable `owner_type` and `owner_id` columns for polymorphic user/team ownership.
+
+<Tabs>
+  <Tab title="PHP">
+    Enable tenant scoping and owner tracking in `.env` or `config/laravel-links.php`:
+
+    ```dotenv .env
+    LARAVEL_LINKS_TENANCY_COLUMN=tenant_id
+    LARAVEL_LINKS_OWNER_ENABLED=true
+    ```
+
+    All core models (`Link`, `LinkCampaign`, `LinkPixel`, `LinkClick`) use `HasTenantScope`, and `Link`, `LinkCampaign`, and `LinkPixel` use `HasOwnerRelation`:
+
+    ```php
+    use Linkxtr\Links\Facades\Links;
+    use Linkxtr\Links\Models\Link;
+
+    $link = Links::create([
+        'tenant_id' => 'acme-corp',
+        'owner_type' => $user->getMorphClass(),
+        'owner_id' => (string) $user->getKey(),
+        'slug' => 'pricing',
+        'destination_url' => 'https://acme.example.com/pricing',
+    ]);
+
+    $found = Links::findBySlug('pricing', tenantId: 'acme-corp');
+    $tenantLinks = Link::query()->forTenant('acme-corp')->active()->get();
+    $owner = $found?->owner;
+
+    $daily = Links::analytics()->clicksPerDay(tenantId: 'acme-corp');
+    ```
+
+    <Tip>
+      If you resolve tenants from subdomains or custom middleware, set `LARAVEL_LINKS_ROUTES_ENABLED=false` and call `Links::resolve($slug, $request, $tenantId)` inside your own controller.
+    </Tip>
+  </Tab>
+
+  <Tab title="Rust">
+    Pass `tenant_id` directly on `NewLink`, `NewLinkCampaign`, `NewLinkPixel`, `manager.find_by_slug(...)`, `manager.resolve(...)`, and `manager.analytics()` methods:
+
+    ```rust
+    use linkxtr_links::prelude::*;
+
+    let mut cfg = LinksConfig::default();
+    cfg.tenancy.column = "workspace_id".to_owned();
+    cfg.tenancy.owner_enabled = true;
+
+    let mut input = NewLink::new("pricing", "https://acme.example.com/pricing");
+    input.tenant_id = Some("acme-corp".to_owned());
+    input.owner_type = Some("user".to_owned());
+    input.owner_id = Some("42".to_owned());
+
+    let link = manager.create_link(input, &[])?;
+    let found = manager.find_by_slug("pricing", Some("acme-corp"))?;
+    let (outcome, _) = manager.resolve("pricing", Some("acme-corp"), &ClickContext::default())?;
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    Set `TenantID`, `OwnerType`, and `OwnerID` on `Link` / `LinkCampaign` / `LinkPixel`, and supply a tenant resolver to `links.NewRedirectHandler` or `laravellinks.WithPackageTenantResolver`:
+
+    ```go
+    tenant := "acme-corp"
+    ownerType := "user"
+    ownerID := "42"
+
+    _ = store.CreateLink(ctx, &links.Link{
+    	TenantID:       &tenant,
+    	OwnerType:      &ownerType,
+    	OwnerID:        &ownerID,
+    	Slug:           "pricing",
+    	DestinationURL: "https://acme.example.com/pricing",
+    }, nil)
+
+    // Subdomain tenant resolution in Laravel for Go:
+    laravellinks.Package(
+    	laravellinks.WithPackageTenantResolver(func(r *web.Request) *string {
+    		host := r.Host
+    		return &host
+    	}),
+    )
+    ```
+  </Tab>
+</Tabs>
+
+## Configuration & environment variables
+
+All three runtimes share the same `LARAVEL_LINKS_*` environment variables and configuration keys:
+
+| Config key (PHP / Rust / Go) | Environment variable | Default | Description |
+|---|---|---|---|
+| `routes_enabled` / `routes_enabled` / `RoutesEnabled` | `LARAVEL_LINKS_ROUTES_ENABLED` | `true` | Auto-registers `GET /{prefix}/{slug}` (`laravel-links.redirect`) and `POST /{prefix}/{slug}/verify` (`laravel-links.password.verify`). |
+| `prefix` / `prefix` / `Prefix` | `LARAVEL_LINKS_PREFIX` | `'l'` | URL path prefix for public redirect routes. |
+| `domain` / `domain` / `Domain` | `LARAVEL_LINKS_DOMAIN` | `null` | Optional dedicated domain/subdomain for short links (e.g. `go.example.com`). |
+| `middleware` *(PHP)* | — | `['web']` | Middleware stack applied to public redirect routes in Laravel. |
+| `default_redirect_type` / `default_redirect_type` / `DefaultRedirectType` | `LARAVEL_LINKS_DEFAULT_REDIRECT_TYPE` | `302` | Fallback HTTP redirect code (`301`, `302`, `307`, `308`). |
+| `tenancy.column` / `tenancy.column` / `TenancyColumn` | `LARAVEL_LINKS_TENANCY_COLUMN` | `null` (PHP) / `'tenant_id'` (Rust/Go) | Tenant identifier column name (PHP falls back to `'tenant_id'` when scoped). |
+| `tenancy.owner_enabled` / `tenancy.owner_enabled` / `OwnerEnabled` | `LARAVEL_LINKS_OWNER_ENABLED` | `false` | Enables application-level polymorphic owner tracking workflows. |
+| `geo.driver` / `geo.driver` / `GeoDriver` | `LARAVEL_LINKS_GEO_DRIVER` | `'cloudflare'` | GeoIP driver: `'cloudflare'`, `'maxmind'`, or `'null'`. |
+| `geo.maxmind_database_path` / `geo.maxmind_database_path` / `MaxMindDatabasePath` | `LARAVEL_LINKS_MAXMIND_DATABASE_PATH` | `null` | Filesystem path to a MaxMind `.mmdb` City database when using `'maxmind'`. |
+| `pixels.delay_ms` / `pixels.delay_ms` / `PixelDelayMS` | `LARAVEL_LINKS_PIXEL_DELAY_MS` | `250` | Interstitial delay in milliseconds before JS redirect on pixel-enabled links. |
+| `pixels.allow_custom_scripts` / `pixels.allow_custom_scripts` / `AllowCustomScripts` | `LARAVEL_LINKS_ALLOW_CUSTOM_SCRIPTS` | `false` | Opt-in gate required to render `PixelProvider::Custom` scripts. |
+| `cache.enabled` / `cache.enabled` / `CacheEnabled` | `LARAVEL_LINKS_CACHE_ENABLED` | `true` | Enables cache-first slug resolution. |
+| `cache.store` / `cache.store` / `CacheStore` | `LARAVEL_LINKS_CACHE_STORE` | `null` | Specific Laravel cache store name (`null` uses default store). |
+| `cache.prefix` / `cache.prefix` / `CachePrefix` | `LARAVEL_LINKS_CACHE_PREFIX` | `'laravel-links:slug:'` | Prefix prepended to cached slug keys. |
+| `cache.ttl_seconds` / `cache.ttl_seconds` / `CacheTTL` | `LARAVEL_LINKS_CACHE_TTL` | `86400` | Cache entry lifetime in seconds (`24h` in Go). |
+| `privacy.ip_hash_salt` / `privacy.ip_hash_salt` / `IPHashSalt` | `LARAVEL_LINKS_IP_HASH_SALT` | `null` (`APP_KEY` / default fallback) | Base HMAC-SHA256 salt for monthly rotating IP hashes. |
+| `tracking.qr_query_param` / `tracking.qr_query_param` / `QRQueryParam` | `LARAVEL_LINKS_QR_QUERY_PARAM` | `'src'` | Query parameter name checked for QR scan attribution. |
+| `tracking.qr_query_value` / `tracking.qr_query_value` / `QRQueryValue` | `LARAVEL_LINKS_QR_QUERY_VALUE` | `'qr'` | Query parameter value that marks a click as `is_qr_scan = true`. |
+| `queue.connection` *(PHP)* | `LARAVEL_LINKS_QUEUE_CONNECTION` | `null` | Queue connection for `ProcessLinkClickJob`. |
+| `queue.name` *(PHP)* | `LARAVEL_LINKS_QUEUE_NAME` | `null` | Queue name for `ProcessLinkClickJob`. |
+| `table_names` / `table_names` / `TableNames` | — | `links`, `link_campaigns`, `link_pixels`, `link_pixel`, `link_clicks` | Customizable SQL table names used across models, schema, and analytics. |

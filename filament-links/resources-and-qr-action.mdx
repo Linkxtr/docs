@@ -1,0 +1,79 @@
+---
+title: "Resources & BuildQrCodeAction"
+sidebarTitle: "Resources & QR Action"
+description: "LinkResource, CampaignResource, PixelResource, and BuildQrCodeAction with live SVG preview, ?src=qr attribution, and extension-safe PNG/SVG export."
+---
+
+`FilamentLinksPlugin` registers three Filament v5 resources and a reusable QR export action backed directly by `linkxtr/laravel-links` and `linkxtr/filament-qrcode`.
+
+## `LinkResource` (`Linkxtr\Links\Models\Link`)
+
+Navigation label: **Short Links** (`heroicon-o-link`, sort `10`).
+
+### Form schema (`LinkForm`)
+
+1. **Short Link Details**:
+   - `destination_url`: Required URL input (max 2048 chars).
+   - `slug`: Required `alphaDash` unique slug (default random length from `filament-links.slug_length`, default `6`) with an inline **`regenerateSlug`** suffix action.
+   - `title`: Optional display title.
+   - `campaign_id`: Searchable, preloaded relationship selector for `LinkCampaign`.
+   - `status`: `LinkStatus` selector (`Active`, `Paused`, `Archived`).
+   - `redirect_type`: `RedirectType` selector (`301`, `302`, `307`, `308`).
+   - `pixels`: Multi-select searchable relationship selector for `LinkPixel`.
+2. **UTM Builder** *(collapsed section)*:
+   - 5 structured inputs mapped to `utm_params`: `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, and `utm_term`.
+3. **Access & Expiry Limits** *(collapsed section)*:
+   - `expires_at` (`DateTimePicker`).
+   - `max_clicks` (numeric `minValue(1)`).
+   - `password_hash` (`revealable()` password input): Non-overwriting on edit — blank submissions keep the existing hash (`dehydrated(fn (?string $state) => filled($state))`), while non-empty values are hashed via `Hash::make($state)`.
+
+### Table & actions (`LinksTable`)
+
+- **Inline `QrCodeColumn`**: Renders a 44px previewable, downloadable QR code encoding `Links::shortUrl($record->slug) . '?src=qr'`.
+- **Short URL**: Copyable full short URL (`Links::shortUrl($record->slug)`).
+- **Destination, Campaign badge, Status badge, Clicks, Expiry, Limit (`used/max` or `Unlimited`)**.
+- **Filters**: Filter by `status` and `campaign`.
+- **Record actions**:
+  - `BuildQrCodeAction::make()` — Open the live SVG preview & download modal.
+  - `copyShortLink` — Copies the short URL to the clipboard with a Filament toast notification.
+  - `toggleStatus` — One-click Pause / Activate toggle using `Links::update($record, ...)` (automatically invalidating the slug cache).
+  - `EditAction` & `DeleteAction`.
+
+## `CampaignResource` (`Linkxtr\Links\Models\LinkCampaign`)
+
+Navigation label: **Campaigns** (`heroicon-o-megaphone`, sort `20`).
+
+- **Form**: `name`, `slug` (`alphaDash`, unique), `description`, `is_active` toggle, plus a **Default UTM & Schedule** section (`utm_source`, `utm_medium`, `utm_campaign`, `starts_at`, `ends_at`).
+- **Table**: Displays `name`, `slug` badge, default UTM source/medium/campaign, `links_count` (`counts('links')`), active boolean icon, and `starts_at` / `ends_at` timestamps.
+
+## `PixelResource` (`Linkxtr\Links\Models\LinkPixel`)
+
+Navigation label: **Retargeting Pixels** (`heroicon-o-signal`, sort `30`).
+
+- **Form**: `name`, `provider` (`Meta`, `TikTok`, `Ga4`, `Snapchat`, `Custom`), `pixel_id` (Pixel / Measurement ID), `is_active` toggle, and `custom_script`.
+- **Security gate**: `custom_script` is automatically hidden unless `config('laravel-links.pixels.allow_custom_scripts') === true`.
+- **Table**: Displays `name`, `provider` badge, copyable `pixel_id`, `links_count`, and `is_active` boolean icon.
+
+## `BuildQrCodeAction` — Live SVG preview & PNG/SVG download
+
+`BuildQrCodeAction` is included on `LinkResource` and `LinkPerformanceTableWidget`, and you can attach it to any custom Filament table whose model is `Linkxtr\Links\Models\Link`:
+
+```php
+use Linkxtr\FilamentLinks\Actions\BuildQrCodeAction;
+
+BuildQrCodeAction::make();
+```
+
+What `BuildQrCodeAction` handles automatically:
+
+1. **QR scan attribution**: Appends the configured query parameter (`?src=qr` via `laravel-links.tracking`) using `LinkQrUrlBuilder::buildQrUrl($record->slug)`.
+2. **Live inline SVG preview**: Renders a crisp vector SVG preview inside the Filament modal at `filament-links.qr.preview_size` (default `240px`, margin `2`).
+3. **Format selector**: Lets users choose between **SVG (Vector — Print & Signboards)** and **PNG (1024px — Web & Social)**.
+4. **Extension-safe PNG check**: Checks `LinkQrUrlBuilder::supportsPng()` (`ext-imagick` or `ext-gd`) before rendering PNG. If neither extension is installed, it sends a friendly Filament warning notification (`"PNG export requires GD or Imagick"`) instead of crashing.
+5. **Sanitized download streaming**: Streams `qr-{slug}.svg` or `qr-{slug}.png` (`StreamedResponse`) with sanitized, length-capped filenames (`LinkQrUrlBuilder::buildFilename`).
+
+## Multi-tenancy scoping
+
+All three resources include `ScopesToPluginTenant`, backed by `PanelTenantResolver`:
+- Automatically scopes queries to `Filament::getTenant()` when `->tenantAware()` is enabled (default `true`).
+- Automatically populates `config('laravel-links.tenancy.column')` (default `'tenant_id'`) when creating records inside a tenant-scoped panel.
