@@ -1,0 +1,78 @@
+---
+title: "Bio Pages — Multi-Runtime Link-in-Bio Engine (PHP · Rust · Go)"
+sidebarTitle: "Introduction"
+description: "Headless branded Link-in-Bio pages composing Linkxtr QR Code, Linkxtr Links, retargeting pixels, and cross-database funnel analytics across PHP, Rust, and Go."
+---
+
+**Linkxtr Bio Pages** composes [**Linkxtr QR Code**](/introduction) and [**Linkxtr Links**](/links/introduction) into **fast, branded, privacy-safe Link-in-Bio pages** with deterministic behavior governed by [`SPEC.md`](https://github.com/Linkxtr/laravel-biopage/blob/main/SPEC.md):
+
+- **PHP** ([`linkxtr/laravel-biopage`](https://packagist.org/packages/linkxtr/laravel-biopage)) — Headless engine for Laravel 12 & 13 (PHP 8.3+) with Eloquent models, cache-first resolution, publishable Blade view, and `ProcessBioPageViewJob` ([GitHub](https://github.com/Linkxtr/laravel-biopage))
+- **Rust** ([`linkxtr-biopage`](https://crates.io/crates/linkxtr-biopage)) — Pure-Rust (`#![forbid(unsafe_code)]`, Edition 2024) engine with SQLite (`rusqlite`), multi-dialect SQL builders, standalone `axum` router, and `laravel-rust` integration ([GitHub](https://github.com/Linkxtr/linkxtr-biopage) · [docs.rs](https://docs.rs/linkxtr-biopage))
+- **Go** ([`github.com/Linkxtr/laravel-biopage-go`](https://pkg.go.dev/github.com/Linkxtr/laravel-biopage-go)) — 100% pure Go (`CGO_ENABLED=0`) engine with `database/sql` cross-dialect store, `net/http` mux, and `go.laravel.com` (`laravelbiopage`) integration ([GitHub](https://github.com/Linkxtr/laravel-biopage-go))
+
+<Tip>
+  Want a drop-in Filament v5 admin UI on top of `linkxtr/laravel-biopage`? Check out [Filament Biopage](/filament-biopage/introduction) (`linkxtr/filament-biopage`) for `BioPageResource`, a 7-block repeater, QR actions, and 4 analytics widgets.
+</Tip>
+
+## Why compose QR Code + Links into Bio Pages?
+
+Building a `bio_pages` table and a loop of buttons takes an afternoon. Connecting **offline QR scans**, **view-to-click conversion funnels**, **retargeting pixels**, **XSS safety**, **scheduled blocks**, and **multi-tenancy** in production takes weeks of edge-case engineering.
+
+| Production challenge | Building from scratch (DIY) | Linkxtr Bio Pages out of the box |
+|---|---|---|
+| **View-to-click funnel attribution** | Page views and outbound button clicks live in disconnected tables—or clicks are never tracked at all. | **Auto-synced tracked short links** (`auto_create_short_links = true`) via Linkxtr Links create `bp-{ulid}` links preserving `campaign_id`, pixels, tenant, and owner. |
+| **Print & offline QR attribution** | Requires stitching QR libraries manually and guessing which visits came from packaging or event cards. | **Built-in `qrCodeSvg()` / `qrCodeDataUri()`** via Linkxtr QR Code, `?src=qr` attribution, and embeddable `qr_card` blocks. |
+| **Flexible public URLs (`/@handle` vs `/handle`)** | Hardcoded routes break when marketing wants root handles, `/bio/{handle}`, or a dedicated domain. | **Configurable `prefix` (`'@'`, `''`, `'bio'`), `domain`, and `base_url`** with lowercase handle normalization and 16 `reserved_handles`. |
+| **Retargeting & stored XSS safety** | Unvalidated `javascript:` URLs or raw `<script>` embeds create stored XSS vulnerabilities on creator profiles. | **`SafeUrlValidator`** blocks `javascript:`/`data:`/`vbscript:`/`file:` and `//...`; `PixelScriptRenderer` uses hex-escaped JSON and gated `allow_custom_scripts`. |
+| **Clean UI without framework lock-in** | Either forces heavy CSS frameworks or ships unstyled markup you have to build from scratch. | **Minimal 1-primary-color (`--bp-primary`) Light/Dark/System neutral theme** with 13 inline SVG social icons and `--tag=biopage-views` publishing. |
+| **Cache invalidation & scheduled blocks** | Caching pages leaves stale links live after edits, pixel toggles, or `starts_at`/`ends_at` cutoffs. | **Cache-first `CachedBioPage` resolution** with automatic invalidation across pages, blocks, pivots, and pixels, plus read-time schedule filtering. |
+| **Privacy & cross-DB funnel analytics** | Raw IP storage creates GDPR liability; dialect-specific `DATE()` SQL breaks across SQLite, MySQL, Postgres, and SQL Server. | **Monthly rotating HMAC-SHA256 `ip_hash`**, async view ingestion, and **7 portable analytics reports** including `blockClickBreakdown` and `countryByBlockMatrix`. |
+
+## How a bio page visit & funnel works
+
+Every request to `GET /@{handle}` (or `/{handle}` / `/{prefix}/{handle}`) follows the deterministic lifecycle defined in `SPEC.md`:
+
+```mermaid
+flowchart TD
+    A["Request: GET /@{handle}"] --> B["Normalize Handle & Cache Lookup"]
+    B -->|Miss| C["Load BioPage + Blocks + Active Pixels (DB)"]
+    C -->|Not Found| D["HTTP 404"]
+    B -->|Hit| E["Evaluate BioPageStatus"]
+    C -->|Found & Cached| E
+    E -->|Draft| D
+    E -->|Archived| F["HTTP 410"]
+    E -->|Published| G["Async View Ingestion (GeoIP, UA, Monthly HMAC ip_hash, ?src=qr, views_count++)"]
+    G --> H["Filter Active & Scheduled Blocks (starts_at / ends_at)"]
+    H --> I["Render Minimal Light/Dark HTML (--bp-primary + XSS-Safe Pixels + QR Cards)"]
+    I -->|Visitor Clicks Link Block| J["Tracked /l/{slug} via Linkxtr Links -> LinkClick + Destination"]
+```
+
+## Multi-runtime feature parity
+
+| Capability | `linkxtr/laravel-biopage` (PHP) | `linkxtr-biopage` (Rust) | `laravel-biopage-go` (Go) |
+|---|---|---|---|
+| **Runtime & Toolchain** | PHP 8.3+ / Laravel 12 & 13 | Rust 1.99+ (Edition 2024) / `laravel-rust` 0.1+ | Go 1.27+ (`CGO_ENABLED=0`) / `go.laravel.com` |
+| **Entry Point** | `BioPages::` facade (`BioPageManager`) | `BioPageManager` / `BiopageServiceProvider` / `biopage_router` | `Engine` / `Manager` / `NewServeMux` / `laravelbiopage.Package()` |
+| **Storage Backends** | Eloquent across 5 Laravel SQL dialects | `SqliteBioPageStore`, `InMemoryBioPageStore`, `BioPageSqlSchema`, `BioPageSqlQueryBuilder` | `SQLStore` (5 dialects), `SQLSchema`, `MemoryStore` |
+| **Caching** | `LaravelBioPageCache` (`BioPageCacheContract`) | `InMemoryBioPageCache`, `NullBioPageCache` (`BioPageCache`) | `MemoryBioPageCache`, `LaravelBioPageCache` (`BioPageCache`) |
+| **Async View Worker** | `ProcessBioPageViewJob` (Laravel Queue) | `ViewWorker` (`std::sync::mpsc` worker thread) | `Engine.RecordViewAsync` (buffered worker) |
+| **HTML & Views** | Publishable `laravel-biopage::show` Blade view | `BioPageViewModelBuilder` + `render_biopage_html` | `BuildViewModel` + `RenderBioPageHTML` |
+| **QR & Pixels** | `linkxtr/laravel-qrcode` + `PixelScriptRenderer` | `linkxtr-qrcode` + `PixelScriptRenderer` | `laravel-qrcode-go` + `PixelScriptRenderer` |
+| **Funnel Analytics** | `BioPages::analytics()` | `manager.analytics()` (`BioPageAnalytics`) | `engine.Analytics()` (`*biopage.Analytics`) |
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Installation & Config" icon="download" href="/biopages/installation">
+    Install Linkxtr Bio Pages for PHP, Rust, or Go and configure prefixes, domains, reserved handles, and tenancy.
+  </Card>
+  <Card title="Quickstart" icon="bolt" href="/biopages/quickstart">
+    Create a branded bio page, attach a pixel, add tracked blocks, generate a QR code, and query funnel analytics.
+  </Card>
+  <Card title="Pages & 7 Block Types" icon="cubes" href="/biopages/pages-and-blocks">
+    Explore `link`, `social` (13 SVGs), `contact`, `heading`, `text`, `divider`, and `qr_card` schemas and schedules.
+  </Card>
+  <Card title="Filament Biopage" icon="table-cells" href="/filament-biopage/introduction">
+    Manage bio pages, 7-block repeaters, QR modals, and 4 funnel analytics widgets in a Filament v5 admin panel.
+  </Card>
+</CardGroup>

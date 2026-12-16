@@ -1,0 +1,142 @@
+---
+title: "Install & Configure Bio Pages"
+sidebarTitle: "Installation"
+description: "Install Linkxtr Bio Pages across PHP, Rust, and Go, publish migrations, and configure prefix routing, domain/base_url, reserved handles, tenancy, and table names."
+---
+
+Choose your runtime below to install **Linkxtr Bio Pages**, initialize the 4-table `SPEC.md` schema (`bio_pages`, `bio_blocks`, `bio_page_pixel`, `bio_page_views`), and configure routing.
+
+<Tabs>
+  <Tab title="PHP">
+    `linkxtr/laravel-biopage` requires **PHP 8.3+**, **Laravel 12 or 13**, [`linkxtr/laravel-links`](/links/installation) (`^1.0`), and [`linkxtr/laravel-qrcode`](/installation) (`^3.4`)—both installed automatically via Composer.
+
+    <Steps>
+      <Step title="Require the package">
+        ```bash
+        composer require linkxtr/laravel-biopage
+        ```
+
+        Laravel automatically discovers `BioPageServiceProvider` and the `BioPages` facade (`Linkxtr\Biopage\Facades\BioPages`).
+      </Step>
+
+      <Step title="Publish migrations and configuration">
+        Publish `laravel-links` migrations (if not already present) alongside `laravel-biopage` config and migrations, then migrate:
+
+        ```bash
+        php artisan vendor:publish --tag=laravel-links-migrations
+        php artisan vendor:publish --tag=biopage-config
+        php artisan vendor:publish --tag=biopage-migrations
+        php artisan migrate
+        ```
+      </Step>
+
+      <Step title="Publish the Blade view (optional)">
+        Own 100% of the rendered HTML and CSS by publishing `resources/views/vendor/laravel-biopage/show.blade.php`:
+
+        ```bash
+        php artisan vendor:publish --tag=biopage-views
+        ```
+
+        <Tip>
+          Publish config, views, and migrations together with `php artisan vendor:publish --tag=biopage`.
+        </Tip>
+      </Step>
+    </Steps>
+  </Tab>
+
+  <Tab title="Rust">
+    `linkxtr-biopage` requires **Rust 1.99+** (Edition `2024`) and compiles with `#![forbid(unsafe_code)]`.
+
+    <CodeGroup>
+      ```bash Laravel for Rust, SQLite & Axum (default)
+      cargo add linkxtr-biopage
+      ```
+
+      ```bash Pure-Rust Headless Core
+      cargo add linkxtr-biopage --no-default-features
+      ```
+    </CodeGroup>
+
+    | Feature | Default | Description |
+    |---|---|---|
+    | `laravel` | Yes | Enables `BiopageServiceProvider`, `LARAVEL_BIOPAGE_*` env loading, `laravel-rust` routes, and `axum` |
+    | `sqlite` | Yes | Enables `SqliteBioPageStore` backed by bundled `rusqlite` |
+    | `axum` | Yes | Enables standalone `biopage_router` and `axum::response::IntoResponse` for `BioPageOutcome` |
+  </Tab>
+
+  <Tab title="Go">
+    `github.com/Linkxtr/laravel-biopage-go` requires **Go 1.27+** and compiles with `CGO_ENABLED=0` (100% pure Go, composing `laravel-links-go` and `laravel-qrcode-go`).
+
+    ```bash
+    go get github.com/Linkxtr/laravel-biopage-go@v0.1.0
+    ```
+
+    Run `store.MigrateAll(ctx)` on `biopage.NewSQLStore(db, dialect)` to apply both `laravel-links-go` and `laravel-biopage-go` DDL migrations across SQLite, MySQL, MariaDB, PostgreSQL, or SQL Server.
+  </Tab>
+</Tabs>
+
+## URL prefix, `domain`, and external `base_url`
+
+Control how public bio page routes are mounted and how `publicUrl()` formats canonical links and QR payloads:
+
+| `prefix` setting | Route URI | Example `publicUrl` |
+|---|---|---|
+| `'@'` *(default)* | `GET /@{handle}` | `https://your-app.com/@khaled` |
+| `''` or `null` *(root)* | `GET /{handle}` | `https://your-app.com/khaled` |
+| `'bio'` or `'u'` | `GET /bio/{handle}` | `https://your-app.com/bio/khaled` |
+
+Canonical external URL precedence in `BioPageUrlBuilder` (`SPEC.md` §3):
+
+1. **`base_url`** (when non-empty): `rtrim(base_url, '/') . '/' . publicPath(handle)` — ideal behind CDNs, reverse proxies, or separate marketing domains independently of `APP_URL`.
+2. **`domain`** (when non-empty): `'https://' . rtrim(domain, '/') . '/' . publicPath(handle)` — also binds a dedicated domain/subdomain constraint on the route group.
+3. **App root URL fallback**: application root URL + `'/' . publicPath(handle)`.
+
+```dotenv .env
+LARAVEL_BIOPAGE_PREFIX=@
+LARAVEL_BIOPAGE_DOMAIN=bio.example.com
+LARAVEL_BIOPAGE_BASE_URL=https://bio.example.com
+```
+
+## Handle normalization & `reserved_handles`
+
+Every handle is normalized via `lowercase(trim($handle))` and validated against `^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$` (length `1..64`, consecutive dots `..` forbidden).
+
+Any case-insensitive match against `reserved_handles` is rejected with `InvalidHandleException` (PHP), `BioPageError::InvalidHandle` (Rust), or `ErrInvalidHandle` (Go):
+
+```text
+admin, api, login, logout, register, dashboard, up, health, l, filament, livewire, storage, assets, favicon.ico, robots.txt, sitemap.xml
+```
+
+<Note>
+  When using root handles (`prefix = ''`), keep `reserved_handles` populated so user handles never collide with `/admin`, `/api`, `/l/{slug}`, `/filament`, or static assets.
+</Note>
+
+## Multi-tenancy, ownership & table names
+
+- **Tenant scoping**: Set `tenancy.column` (`LARAVEL_BIOPAGE_TENANCY_COLUMN`, default `null` in PHP falling back to `'tenant_id'`, `'tenant_id'` in Rust/Go) to isolate database queries, cache keys (`{cache_prefix}{tenant_id}:{handle}`), and analytics per tenant.
+- **Polymorphic owners**: Enable `tenancy.owner_enabled` (`LARAVEL_BIOPAGE_OWNER_ENABLED=true`) to attach `owner_type` and `owner_id` to bio pages and propagate ownership to auto-created short links.
+- **Customizable `table_names`**: Override `bio_pages`, `bio_blocks`, `bio_page_pixel`, and `bio_page_views` before running migrations.
+
+## Configuration & environment reference
+
+| Config key (PHP / Rust / Go) | Env variable | Default | Description |
+|---|---|---|---|
+| `routes_enabled` / `routes_enabled` / `RoutesEnabled` | `LARAVEL_BIOPAGE_ROUTES_ENABLED` | `true` | Auto-register `GET` public bio page route (`laravel-biopage.show`). |
+| `prefix` / `prefix` / `Prefix` | `LARAVEL_BIOPAGE_PREFIX` | `'@'` | URL prefix (`'@'`, `''`/`null`, or path prefix like `'bio'`). |
+| `domain` / `domain` / `Domain` | `LARAVEL_BIOPAGE_DOMAIN` | `null` | Optional domain/subdomain constraint on bio routes. |
+| `base_url` / `base_url` / `BaseURL` | `LARAVEL_BIOPAGE_BASE_URL` | `null` | Optional external base URL for `publicUrl()` and QR codes. |
+| `middleware` *(PHP)* | — | `['web']` | Middleware stack applied to public bio routes. |
+| `reserved_handles` | `LARAVEL_BIOPAGE_RESERVED_HANDLES` *(Rust/Go)* | 16 defaults | Case-insensitive reserved handle blocklist. |
+| `auto_create_short_links` | `LARAVEL_BIOPAGE_AUTO_CREATE_SHORT_LINKS` | `true` | Auto-create & sync `bp-*` short links for `http`/`https` `link` blocks. |
+| `tenancy.column` | `LARAVEL_BIOPAGE_TENANCY_COLUMN` | `null` / `'tenant_id'` | Tenant scoping column name. |
+| `tenancy.owner_enabled` | `LARAVEL_BIOPAGE_OWNER_ENABLED` | `false` | Enables polymorphic `owner()` / owner metadata workflows. |
+| `theme.primary_color` | `LARAVEL_BIOPAGE_PRIMARY_COLOR` | `'#ff5600'` | Default `--bp-primary` accent hex color (`#RRGGBB`). |
+| `theme.mode` | `LARAVEL_BIOPAGE_MODE` | `'system'` | Default appearance mode (`'light'`, `'dark'`, `'system'`). |
+| `qr.*` | `LARAVEL_BIOPAGE_QR_*` | `280`, `2`, `'M'`, `'square'` | Default QR options (`size`, `margin`, `error_correction`, `style`, `eye_style`, `color`, `background_color`). |
+| `pixels.allow_custom_scripts` | `LARAVEL_BIOPAGE_ALLOW_CUSTOM_SCRIPTS` | `false` | Opt-in gate required to render `PixelProvider::Custom` scripts. |
+| `cache.*` | `LARAVEL_BIOPAGE_CACHE_*` | `true`, `'laravel-biopage:handle:'`, `86400` | Cache enabled flag, store, key prefix, and TTL in seconds. |
+| `tracking.qr_query_param` / `value` | `LARAVEL_BIOPAGE_QR_QUERY_*` | `'src'` / `'qr'` | Query parameter marking a view as `is_qr_scan = true`. |
+| `privacy.ip_hash_salt` | `LARAVEL_BIOPAGE_IP_HASH_SALT` | `null` (`APP_KEY` fallback) | Base HMAC-SHA256 salt for monthly rotating `ip_hash`. |
+| `geo.driver` *(Rust/Go; PHP uses `laravel-links`)* | `LARAVEL_BIOPAGE_GEO_DRIVER` | `'cloudflare'` | GeoIP driver (`'cloudflare'`, `'maxmind'`, `'null'`). |
+| `queue.connection` / `name` *(PHP)* | `LARAVEL_BIOPAGE_QUEUE_*` | `null` | Queue connection and queue name for `ProcessBioPageViewJob`. |
+| `table_names` | — | `bio_pages`, `bio_blocks`, `bio_page_pixel`, `bio_page_views` | Customizable SQL table names across models, migrations, and analytics. |

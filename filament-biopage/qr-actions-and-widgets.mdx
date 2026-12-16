@@ -1,0 +1,88 @@
+---
+title: "QR Actions & Analytics Widgets"
+sidebarTitle: "QR Actions & Widgets"
+description: "BuildBioPageQrCodeAction (SVG & extension-safe 1024px PNG export), OpenBioPageAction, and all 4 tenant-aware Bio Page analytics widgets."
+---
+
+**Filament Biopage** includes two reusable `BioPage` actions and four Filament v5 analytics widgets that work both **portfolio-wide** on your panel Dashboard and **single-page scoped** when given a `BioPage $record`.
+
+## `BuildBioPageQrCodeAction` & `OpenBioPageAction`
+
+Both actions are pre-wired on `BioPagesTable` and the `EditBioPage` header, and can be attached to any custom Filament table or page backed by `Linkxtr\Biopage\Models\BioPage`:
+
+```php
+use Linkxtr\FilamentBiopage\Actions\BuildBioPageQrCodeAction;
+use Linkxtr\FilamentBiopage\Actions\OpenBioPageAction;
+
+BuildBioPageQrCodeAction::make();
+OpenBioPageAction::make();
+```
+
+### What `BuildBioPageQrCodeAction` handles automatically
+1. **QR scan attribution**: Encodes `BioPages::publicUrl($record, qr: true)` (`/@handle?src=qr`) via `BioPageQrUrlBuilder::buildQrUrl($record)`.
+2. **Live inline SVG preview**: Renders a vector SVG preview inside the Filament modal at `filament-biopage.qr.preview_size` (default `240px`, margin `2`).
+3. **Format selector**: Lets users export **SVG** (`preview_size`) or **PNG** (`download_size`, default `1024px`).
+4. **Extension-safe PNG guard**: Checks `BioPageQrUrlBuilder::supportsPng()` (`ext-imagick` or `ext-gd`) before PNG export—sending a friendly Filament warning notification instead of throwing if neither extension is installed.
+5. **Sanitized filename streaming**: Streams `qr-biopage-{handle}.svg` or `qr-biopage-{handle}.png` via `StreamedResponse`.
+
+### What `OpenBioPageAction` does
+Opens `BioPages::publicUrl($record)` in a new browser tab (`openUrlInNewTab()`).
+
+## The 4 analytics widgets
+
+When `->analytics()` is enabled on `FilamentBiopagePlugin` (default `true`), all four widgets are registered automatically and scoped to `Filament::getTenant()` via `PanelTenantResolver`.
+
+| Widget class | Type | Data source | Features |
+|---|---|---|---|
+| `BioPageOverviewStatsWidget` | `StatsOverviewWidget` | `BioPages::analytics()->summary()` & `BioPageView` | 4 KPI cards: **Total Views** (with human/bot subtitle), **Unique Visitors** (distinct `ip_hash`), **QR Scans** (with direct views subtitle), and **Block Clicks** (with CTR % subtitle) |
+| `BioPageViewsTrendChartWidget` | `ChartWidget` (`line`) | `BioPages::analytics()->viewsPerDay()` | Multi-series daily line chart (**Total Views**, **Unique Visitors**, **QR Scans**) with `7` / `30` / `90` day filter |
+| `BioPageBlockPerformanceWidget` | `TableWidget` (`full` span) | `BioPages::analytics()->blockClickBreakdown()` | Top-performing blocks leaderboard showing `@handle`, block label, block type badge, copyable `link_slug`, clicks, unique visitors, QR scans, and CTR % |
+| `BioPageCountryMatrixWidget` | `TableWidget` (`full` span) | `BioPages::analytics()->countryByBlockMatrix()` | Country × Block attribution matrix with country badge, `@handle`, block label, copyable `link_slug`, total clicks, and unique visitors |
+
+## Customizing dashboard placement & single-page scope
+
+Every widget declares `public ?BioPage $record = null;` and resolves target pages through `BioPageScopeResolver::targetPages($this->record, $tenantId)`. When `$record` is `null`, the widget aggregates across all tenant-scoped bio pages; when `$record` is set (such as on a custom `ViewBioPage` or `EditBioPage` footer/header widget), it scopes automatically to that single page.
+
+To arrange the widgets manually on a custom Filament Dashboard instead of registering them globally:
+
+1. Disable automatic panel widget registration:
+
+```php app/Providers/Filament/AdminPanelProvider.php
+FilamentBiopagePlugin::make()
+    ->analytics(false);
+```
+
+2. Return the widgets from your custom Dashboard or Resource page:
+
+```php app/Filament/Pages/BioPagesDashboard.php
+namespace App\Filament\Pages;
+
+use Filament\Pages\Dashboard;
+use Linkxtr\FilamentBiopage\Widgets\BioPageBlockPerformanceWidget;
+use Linkxtr\FilamentBiopage\Widgets\BioPageCountryMatrixWidget;
+use Linkxtr\FilamentBiopage\Widgets\BioPageOverviewStatsWidget;
+use Linkxtr\FilamentBiopage\Widgets\BioPageViewsTrendChartWidget;
+
+final class BioPagesDashboard extends Dashboard
+{
+    public function getWidgets(): array
+    {
+        return [
+            BioPageOverviewStatsWidget::class,
+            BioPageViewsTrendChartWidget::class,
+            BioPageBlockPerformanceWidget::class,
+            BioPageCountryMatrixWidget::class,
+        ];
+    }
+}
+```
+
+## Widget configuration defaults
+
+Customize default lookback windows and row limits in `config/filament-biopage.php` or `.env`:
+
+```dotenv .env
+FILAMENT_BIOPAGE_ANALYTICS_TREND_DAYS=30
+FILAMENT_BIOPAGE_TOP_BLOCKS_LIMIT=10
+FILAMENT_BIOPAGE_COUNTRY_MATRIX_LIMIT=20
+```

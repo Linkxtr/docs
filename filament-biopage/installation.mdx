@@ -1,0 +1,122 @@
+---
+title: "Install Filament Biopage & Tenancy"
+sidebarTitle: "Installation & Tenancy"
+description: "Install linkxtr/filament-biopage v1.0.0 with Composer, run migrations, configure FilamentBiopagePlugin, and isolate panels with PanelTenantResolver."
+---
+
+Install **Filament Biopage** (`linkxtr/filament-biopage` `v1.0.0`) in your Laravel 12/13 & Filament v5 application using Composer.
+
+## Requirements
+
+- **PHP**: `^8.4`
+- **Laravel**: `12.x` or `13.x`
+- **Filament**: `^5.0`
+- **Core packages**: `linkxtr/laravel-biopage ^1.0`, `linkxtr/filament-links ^1.0`, and `linkxtr/filament-qrcode ^1.0` (resolved automatically)
+
+<Steps>
+  <Step title="Install via Composer">
+    ```bash
+    composer require linkxtr/filament-biopage
+    ```
+  </Step>
+
+  <Step title="Publish and run migrations">
+    If you have not already published and run the underlying `laravel-links` and `laravel-biopage` migrations:
+
+    ```bash
+    php artisan vendor:publish --tag="laravel-links-migrations"
+    php artisan vendor:publish --tag="biopage-migrations"
+    php artisan migrate
+    ```
+  </Step>
+
+  <Step title="Register FilamentBiopagePlugin on your panel">
+    Add `FilamentBiopagePlugin::make()` inside your `PanelProvider` (for example `app/Providers/Filament/AdminPanelProvider.php`):
+
+    ```php app/Providers/Filament/AdminPanelProvider.php
+    namespace App\Providers\Filament;
+
+    use Filament\Panel;
+    use Filament\PanelProvider;
+    use Linkxtr\FilamentBiopage\FilamentBiopagePlugin;
+
+    final class AdminPanelProvider extends PanelProvider
+    {
+        public function panel(Panel $panel): Panel
+        {
+            return $panel
+                ->default()
+                ->id('admin')
+                ->path('admin')
+                ->plugin(
+                    FilamentBiopagePlugin::make()
+                        ->bioPages()
+                        ->analytics()
+                        ->navigationGroup('Marketing')
+                        ->navigationIcon('heroicon-o-identification')
+                        ->navigationSort(20)
+                        ->tenantAware()
+                        ->tenancyColumn('tenant_id'),
+                );
+        }
+    }
+    ```
+  </Step>
+
+  <Step title="Publish configuration, views & translations (optional)">
+    ```bash
+    php artisan vendor:publish --tag="filament-biopage-config"
+    php artisan vendor:publish --tag="filament-biopage-views"
+    php artisan vendor:publish --tag="filament-biopage-translations"
+    ```
+
+    <Tip>
+      Publish config, views, and translations together in one command with `php artisan vendor:publish --tag="filament-biopage"`.
+    </Tip>
+  </Step>
+</Steps>
+
+## `FilamentBiopagePlugin` fluent toggles
+
+| Method | Default | Purpose |
+|---|---|---|
+| `->bioPages(bool $condition = true)` | `true` | Enable or disable `BioPageResource` |
+| `->analytics(bool $condition = true)` | `true` | Register all 4 analytics dashboard widgets |
+| `->navigationGroup(?string $group = null)` | `null` | Override navigation group (falls back to `config('filament-biopage.navigation.group')`, default `'Bio Pages'`) |
+| `->navigationIcon(string\|BackedEnum\|null $icon = null)` | `null` | Override navigation icon (falls back to `config('filament-biopage.navigation.icon')`, default `'heroicon-o-identification'`) |
+| `->navigationSort(?int $sort = null)` | `null` | Override navigation sort (falls back to `config('filament-biopage.navigation.sort')`, default `20`) |
+| `->tenantAware(bool $condition = true)` | `true` | Scope `BioPageResource`, relationship selectors, and all 4 widgets to `Filament::getTenant()` |
+| `->tenancyColumn(?string $column = null)` | `null` | Override tenant column (falls back to `config('laravel-biopage.tenancy.column')`, then `'tenant_id'`) |
+
+Inspect the active plugin instance anywhere with `FilamentBiopagePlugin::get()` or `FilamentBiopagePlugin::find()`.
+
+## Multi-tenancy with `PanelTenantResolver`
+
+When `->tenantAware()` is enabled (default `true`), `ScopesToPluginTenant` and `PanelTenantResolver` handle tenant isolation automatically:
+
+- **Query scoping**: `PanelTenantResolver::scopeQueryToTenant($query, $tenant)` filters `BioPageResource` records by `configuredTenancyColumn()`.
+- **Auto-fill on create**: `PanelTenantResolver::observeCreation($panel, BioPage::class)` populates the configured tenant column from `Filament::getTenant()->getKey()` when creating a bio page inside a tenant panel.
+- **Relationship scoping**: `BioPageForm` filters `campaign_id` (`LinkCampaign`) and `pixels` (`LinkPixel`) selectors using `PanelTenantResolver::resolveTenantId()`.
+- **Widget scoping**: All 4 analytics widgets resolve pages via `BioPageScopeResolver::targetPages($this->record, $tenantId)` and pass `tenantId` to `BioPages::analytics()`.
+
+## Configuration file (`config/filament-biopage.php`)
+
+```php config/filament-biopage.php
+return [
+    'navigation' => [
+        'group' => env('FILAMENT_BIOPAGE_NAVIGATION_GROUP', 'Bio Pages'),
+        'icon' => env('FILAMENT_BIOPAGE_NAVIGATION_ICON', 'heroicon-o-identification'),
+        'sort' => (int) env('FILAMENT_BIOPAGE_NAVIGATION_SORT', 20),
+    ],
+    'qr' => [
+        'preview_size' => (int) env('FILAMENT_BIOPAGE_QR_PREVIEW_SIZE', 240),
+        'download_size' => (int) env('FILAMENT_BIOPAGE_QR_DOWNLOAD_SIZE', 1024),
+        'margin' => (int) env('FILAMENT_BIOPAGE_QR_MARGIN', 2),
+    ],
+    'analytics' => [
+        'trend_days' => (int) env('FILAMENT_BIOPAGE_ANALYTICS_TREND_DAYS', 30),
+        'top_blocks_limit' => (int) env('FILAMENT_BIOPAGE_TOP_BLOCKS_LIMIT', 10),
+        'country_matrix_limit' => (int) env('FILAMENT_BIOPAGE_COUNTRY_MATRIX_LIMIT', 20),
+    ],
+];
+```

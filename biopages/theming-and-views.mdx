@@ -1,0 +1,124 @@
+---
+title: "Minimal 1-Primary-Color Theming & Publishable Views"
+sidebarTitle: "Theming & Views"
+description: "Configure the single-primary-color Light/Dark/System neutral theme, CSS custom property contract (--bp-primary), OpenGraph SEO metadata, and publishable Blade views."
+---
+
+Linkxtr Bio Pages ships a fast, accessible, zero-dependency HTML template built around a **single accent color (`--bp-primary`)** and crisp neutral grayscale surfaces—eliminating CSS bloat while giving you 100% ownership via publishable views.
+
+## Minimal theme contract (`ThemeValidator`)
+
+A bio page's `theme` JSON accepts exactly two validated keys:
+
+| Key | Type | Default | Rules |
+|---|---|---|---|
+| `primary_color` | `string` | `'#ff5600'` | Must be a valid 6-digit hex color `#RRGGBB` (normalized to lowercase). |
+| `mode` | `ThemeMode` | `'system'` | One of `'light'`, `'dark'`, or `'system'` (`prefers-color-scheme: dark`). |
+
+Any invalid color (e.g. `#fff`, `rgb(...)`, named colors) or unknown mode throws `InvalidThemeException` (PHP), `BioPageError::InvalidTheme` (Rust), or `ErrInvalidTheme` (Go).
+
+## CSS custom property contract (`SPEC.md` §6)
+
+The rendered HTML sets `<html lang="en" data-theme="{mode}">` and exposes neutral grayscale tokens accented by `--bp-primary`:
+
+```css
+:root {
+    --bp-primary: #ff5600;
+    --bp-bg: #ffffff;
+    --bp-surface: #f4f4f5;
+    --bp-surface-hover: #e4e4e7;
+    --bp-border: #e4e4e7;
+    --bp-text: #09090b;
+    --bp-muted: #52525b;
+    --bp-on-primary: #ffffff;
+}
+
+[data-theme="dark"] {
+    --bp-bg: #09090b;
+    --bp-surface: #18181b;
+    --bp-surface-hover: #27272a;
+    --bp-border: #27272a;
+    --bp-text: #fafafa;
+    --bp-muted: #a1a1aa;
+}
+
+@media (prefers-color-scheme: dark) {
+    [data-theme="system"] {
+        --bp-bg: #09090b;
+        --bp-surface: #18181b;
+        --bp-surface-hover: #27272a;
+        --bp-border: #27272a;
+        --bp-text: #fafafa;
+        --bp-muted: #a1a1aa;
+    }
+}
+```
+
+Every bio page also renders clean SEO and OpenGraph `<head>` tags automatically:
+- `<title>` and `og:title`: falls back to `"{display_name} (@{handle})"` when `seo_title` is null.
+- `<meta name="description">` and `og:description`: falls back to `bio` when `seo_description` is null.
+- `<link rel="canonical">` and `og:url`: resolved via `publicUrl($page)`.
+
+## Publishable views & custom rendering
+
+<Tabs>
+  <Tab title="PHP">
+    Publish the Blade template to `resources/views/vendor/laravel-biopage/show.blade.php` to customize markup, Tailwind/CSS classes, or typography while keeping all Linkxtr caching, short-link syncing, and analytics intact:
+
+    ```bash
+    php artisan vendor:publish --tag=biopage-views
+    ```
+
+    The controller passes a sanitized view model from `BioPageViewModelBuilder::build()`:
+    - `$page` (`CachedBioPage`) — normalized handle, display name, bio, avatar URL, theme, status
+    - `$blocks` (`array<int, array>`) — active & scheduled blocks already filtered and presented (`href`, `iconSvg`, `items`, `qrSvg`, etc.)
+    - `$primaryColor`, `$themeMode`, `$seoTitle`, `$seoDescription`, `$canonicalUrl`, `$pixelsHtml`, `$initials`
+
+    You can also update a page's theme directly through `BioPages::update()`:
+
+    ```php
+    use Linkxtr\Biopage\Enums\ThemeMode;
+    use Linkxtr\Biopage\Facades\BioPages;
+
+    BioPages::update($page, [
+        'theme' => [
+            'primary_color' => '#10b981',
+            'mode' => ThemeMode::Dark->value,
+        ],
+    ]);
+    ```
+  </Tab>
+
+  <Tab title="Rust">
+    Use `BioPageViewModelBuilder` and `render_biopage_html` directly—or pass the `BioPageViewModel` struct into your own MiniJinja / Askama template:
+
+    ```rust
+    use linkxtr_biopage::prelude::*;
+
+    let builder = BioPageViewModelBuilder::from_config(manager.config());
+    let cached = manager.resolution().resolve_published_by_handle("khaled", None)?;
+    let vm = builder.build(&cached, Some(manager.link_manager()), None, None)?;
+    let html = render_biopage_html(&vm);
+
+    assert!(html.contains(r#"data-theme="dark""#) || html.contains("--bp-primary:"));
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    Use `biopage.BuildViewModel` and `biopage.RenderBioPageHTML`—or pass `biopage.ViewModel` to your own `html/template`:
+
+    ```go
+    cached, err := engine.ResolvePublishedByHandle(ctx, "khaled", nil)
+    if err != nil {
+        log.Fatal(err)
+    }
+
+    vm, err := biopage.BuildViewModel(*cached, engine.Config(), "https://bio.example.com")
+    if err != nil {
+        log.Fatal(err)
+    }
+
+    htmlOut, err := biopage.RenderBioPageHTML(vm)
+    ```
+  </Tab>
+</Tabs>

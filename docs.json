@@ -27,6 +27,14 @@
         "label": "Filament Links"
       },
       {
+        "href": "https://github.com/Linkxtr/laravel-biopage",
+        "label": "Bio Pages"
+      },
+      {
+        "href": "https://github.com/Linkxtr/filament-biopage",
+        "label": "Filament Biopage"
+      },
+      {
         "href": "https://github.com/Linkxtr/linkxtr-qrcode",
         "label": "Rust"
       },
@@ -176,6 +184,48 @@
             "pages": [
               "filament-links/resources-and-qr-action",
               "filament-links/analytics-widgets"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Bio Pages",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "biopages/introduction",
+              "biopages/installation",
+              "biopages/quickstart"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "biopages/pages-and-blocks",
+              "biopages/theming-and-views",
+              "biopages/links-qr-and-pixels",
+              "biopages/caching-and-analytics",
+              "biopages/http-integration"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Filament Biopage",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "filament-biopage/introduction",
+              "filament-biopage/installation"
+            ]
+          },
+          {
+            "group": "Resources & Analytics",
+            "pages": [
+              "filament-biopage/resource-and-blocks",
+              "filament-biopage/qr-actions-and-widgets"
             ]
           }
         ]

@@ -1,0 +1,149 @@
+---
+title: "Short Links, QR Attribution & Retargeting Pixels"
+sidebarTitle: "Links, QR & Pixels"
+description: "Automatic tracked short-link composition via Linkxtr Links, ?src=qr QR codes via Linkxtr QR Code, and XSS-safe retargeting pixels (Meta, TikTok, GA4, Snapchat, Custom)."
+---
+
+Linkxtr Bio Pages composes [**Linkxtr Links**](/links/introduction) and [**Linkxtr QR Code**](/introduction) automatically so every link click and printed QR scan feeds unified attribution funnels and retargeting audiences.
+
+## Automatic tracked short links (`auto_create_short_links`)
+
+When `auto_create_short_links` is `true` (default), adding a `link` block with an `http` or `https` URL (and no explicit `link_id`) automatically creates a tracked short link via `BioBlockLinkSynchronizer`:
+
+1. **Slug format**: `bp-{ulid}` (lowercase ULID).
+2. **Inherited metadata**: copies `campaign_id`, `tenant_id`, `owner_type`, `owner_id`, `created_by`, and all attached `LinkPixel` IDs from the parent `BioPage`.
+3. **Bi-directional sync**:
+   - Updating a `link` block's `url` or `label` updates the linked `Link` (`destination_url`, `title`) and flushes `laravel-links` cache.
+   - Calling `BioPages::syncPixels($page, $pixelIds)` or updating `campaign_id` / `tenant_id` on the `BioPage` propagates changes to every linked block `Link`.
+4. **Public rendering**: `link` block `href` resolves to the short-link URL (`/l/bp-...`) when linked, falling back to raw `url` for `mailto:`, `tel:`, `sms:`, or when `auto_create_short_links` is `false`.
+
+<Note>
+  Because each `link` block routes through `/l/{slug}`, every click inherits `laravel-links` GeoIP, device/bot detection, monthly HMAC `ip_hash`, and the interstitial Pixel Bridge—enabling true view-to-click conversion rates (`clickThroughRate` and `ctrPercentage`).
+</Note>
+
+## QR code generation & `?src=qr` attribution
+
+Generate print-ready SVG or Base64 SVG Data URI QR codes targeting `publicUrl($page, qr: true)` (`/@handle?src=qr`). When a visitor scans that QR code, the bio page view is recorded with `is_qr_scan = true`.
+
+You can customize global QR defaults in `config/laravel-biopage.php` (`LARAVEL_BIOPAGE_QR_*`) or override them per page using `qr_options` (`size`, `margin`, `error_correction`, `style`, `eye_style`, `color`, `background_color`).
+
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    use Linkxtr\Biopage\Facades\BioPages;
+
+    // Canonical URL with ?src=qr
+    $qrUrl = BioPages::publicUrl($page, qr: true);
+
+    // Inline SVG & Base64 Data URI powered by linkxtr/laravel-qrcode
+    $svg = BioPages::qrCodeSvg($page);
+    $dataUri = BioPages::qrCodeDataUri($page);
+
+    // Optional per-page QR styling overrides
+    BioPages::update($page, [
+        'qr_options' => [
+            'size' => 360,
+            'error_correction' => 'H',
+            'style' => 'round',
+            'eye_style' => 'circle',
+            'color' => '#ff5600',
+            'background_color' => '#ffffff',
+        ],
+    ]);
+    ```
+  </Tab>
+
+  <Tab title="Rust">
+    ```rust
+    use serde_json::json;
+    use linkxtr_biopage::prelude::*;
+
+    let qr_url = manager.public_url(&page, true);
+    let svg = manager.qr_code_svg(&page)?;
+    let data_uri = manager.qr_code_data_uri(&page)?;
+
+    // Optional per-page QR styling overrides
+    manager.update(
+        page.id,
+        BioPageUpdate {
+            qr_options: Some(Some(json!({
+                "size": 360,
+                "error_correction": "H",
+                "style": "round",
+                "eye_style": "circle",
+                "color": "#ff5600",
+                "background_color": "#ffffff"
+            }))),
+            ..Default::default()
+        },
+        None,
+    )?;
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    ```go
+    qrURL := mgr.PublicURL(page.Handle, true, "https://bio.example.com")
+    svg, err := mgr.QRCodeSVG(page, "https://bio.example.com")
+    dataURI, err := mgr.QRCodeDataURI(page, "https://bio.example.com")
+
+    // Optional per-page QR styling overrides
+    page.QROptions = map[string]any{
+        "size":             360,
+        "error_correction": "H",
+        "style":            "round",
+        "eye_style":        "circle",
+        "color":            "#ff5600",
+        "background_color": "#ffffff",
+    }
+    _ = mgr.UpdatePage(ctx, page, nil)
+    ```
+  </Tab>
+</Tabs>
+
+## Retargeting pixels & XSS-safe rendering
+
+Attach any `LinkPixel` (`Meta`, `TikTok`, `Ga4`, `Snapchat`, or `Custom`) directly to a `BioPage`. Active attached pixels fire immediately inside `<head>` on the bio page **and** propagate automatically to every auto-created `link` block short link.
+
+| Provider | PHP (`PixelProvider`) | Rust (`PixelProvider`) | Go (`PixelProvider`) |
+|---|---|---|---|
+| **Meta** | `PixelProvider::Meta` | `PixelProvider::Meta` | `links.PixelProviderMeta` |
+| **TikTok** | `PixelProvider::TikTok` | `PixelProvider::TikTok` | `links.PixelProviderTikTok` |
+| **GA4** | `PixelProvider::Ga4` | `PixelProvider::Ga4` | `links.PixelProviderGA4` |
+| **Snapchat** | `PixelProvider::Snapchat` | `PixelProvider::Snapchat` | `links.PixelProviderSnapchat` |
+| **Custom** | `PixelProvider::Custom` | `PixelProvider::Custom` | `links.PixelProviderCustom` |
+
+### Security guarantees
+
+- **Hex-escaped inline JS**: Every `pixel_id` rendered via `PixelScriptRenderer` escapes `<`, `>`, `&`, `'`, and `"` (`JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT` in PHP, `encode_js_hex` in Rust, hex-escaped JSON in Go), preventing `</script>` breakout XSS.
+- **Opt-in custom scripts**: `PixelProvider::Custom` scripts are suppressed unless `LARAVEL_BIOPAGE_ALLOW_CUSTOM_SCRIPTS=true` (`pixels.allow_custom_scripts = true`).
+
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    use Linkxtr\Biopage\Facades\BioPages;
+
+    // Sync pixels onto BioPage, all linked short links, and flush page cache
+    BioPages::syncPixels($page, [$metaPixel->id, $ga4Pixel->id]);
+
+    // Render pixel snippets manually (optional)
+    $pixelsHtml = BioPages::renderPixels($page);
+    ```
+  </Tab>
+
+  <Tab title="Rust">
+    ```rust
+    manager.sync_pixels(page.id, &[meta_pixel.id, ga4_pixel.id])?;
+
+    let pixels_html = manager.render_pixels(page.id, None)?;
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    ```go
+    _ = mgr.SyncPixels(ctx, page.ID, []int64{metaPixel.ID, ga4Pixel.ID})
+
+    pixelsHtml, err := mgr.RenderPixels(page)
+    ```
+  </Tab>
+</Tabs>

@@ -1,0 +1,103 @@
+---
+title: "Caching, View Ingestion & Funnel Analytics"
+sidebarTitle: "Caching & Analytics"
+description: "Cache-first CachedBioPage resolution with automatic invalidation, privacy-first async view tracking, and 7 cross-database funnel analytics reports."
+---
+
+Linkxtr Bio Pages separates hot-path public page rendering from asynchronous view enrichment and provides **7 cross-database analytics reports** verified across **SQLite**, **MySQL**, **MariaDB**, **PostgreSQL**, and **SQL Server**.
+
+## Cache-first resolution & automatic invalidation
+
+Every public request normalizes `{handle}` (`lowercase(trim(handle))`) and looks up `CachedBioPage` under:
+
+- Unscoped: `{cache_prefix}{handle}` (default `laravel-biopage:handle:khaled`)
+- Tenant-scoped: `{cache_prefix}{tenant_id}:{handle}`
+
+Automatic invalidation clears both unscoped and tenant-scoped keys (including the **previous handle** on handle renames) whenever:
+- A `BioPage` is saved, deleted, or restored.
+- A `BioBlock` is added, updated, deleted, or reordered.
+- `BioPagePixel` pivot associations change (`syncPixels`).
+- An attached `LinkPixel` is updated or deleted (via `LinkPixel::saved` / `LinkPixel::deleted` listeners in PHP and cache invalidation hooks in Rust/Go).
+
+## Privacy-first async view ingestion
+
+Public page requests dispatch view tracking off the hot HTTP response path:
+- **PHP**: `ProcessBioPageViewJob` (configurable via `LARAVEL_BIOPAGE_QUEUE_CONNECTION` and `LARAVEL_BIOPAGE_QUEUE_NAME`).
+- **Rust**: `ViewWorker` (`std::sync::mpsc` dedicated worker thread).
+- **Go**: `Engine.RecordViewAsync` (buffered background goroutine with `Engine.Flush(ctx)` and `Engine.Close()`).
+
+Each view is enriched with:
+- **Monthly rotating HMAC-SHA256 `ip_hash`**: `HMAC-SHA256(key = base_salt + '-' + YYYY-MM, message = client_ip)`. Raw visitor IPs are never written to `bio_page_views`.
+- **GeoIP & UA/bot detection**: Uses `CloudflareGeoDetector` (default), `MaxMindGeoDetector` (`.mmdb`), or `NullGeoDetector`, plus `LightweightAgentDetector` (`desktop`, `mobile`, `tablet`, `bot`, `other`).
+- **QR attribution & atomic counter**: Flags `is_qr_scan = true` when `?src=qr` matches, extracts lowercased `referrer_domain`, and atomically increments `bio_pages.views_count`.
+
+## Cross-DB funnel analytics (7 reports)
+
+All three runtimes implement identical aggregation contracts (`SPEC.md` §7):
+
+| Method (PHP / Rust / Go) | Return DTO | Key fields |
+|---|---|---|
+| `summary` / `summary` / `Summary` | `BioPageAnalyticsSummary` | `bioPageId`, `handle`, `totalViews`, `uniqueVisitors`, `qrScans`, `humanViews`, `botViews`, `totalBlockClicks`, `clickThroughRate` |
+| `viewsPerDay` / `views_per_day` / `ViewsPerDay` | `DailyBioViewsPoint` | `date` (`YYYY-MM-DD`, sorted ascending), `totalViews`, `uniqueVisitors`, `qrScans` |
+| `viewsByCountry` / `views_by_country` / `ViewsByCountry` | `CountryViewsBreakdownRow` | `countryCode` (`"UNKNOWN"` when null), `totalViews`, `uniqueVisitors` |
+| `viewsByDevice` / `views_by_device` / `ViewsByDevice` | `DeviceViewsBreakdownRow` | `deviceType`, `totalViews`, `uniqueVisitors` |
+| `topReferrers` / `top_referrers` / `TopReferrers` | `ReferrerBreakdownRow` | `referrerDomain` (`"DIRECT"` when null), `totalViews`, `uniqueVisitors` |
+| `blockClickBreakdown` / `block_click_breakdown` / `BlockClickBreakdown` | `BlockClickBreakdownRow` | `blockId`, `blockUuid`, `type`, `label`, `url`, `linkId`, `linkSlug`, `totalClicks`, `uniqueVisitors`, `qrScans`, `ctrPercentage` |
+| `countryByBlockMatrix` / `country_by_block_matrix` / `CountryByBlockMatrix` | `CountryBlockMatrixRow` | `countryCode`, `blockId`, `label`, `linkSlug`, `totalClicks`, `uniqueVisitors` |
+
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    use Linkxtr\Biopage\Facades\BioPages;
+
+    $from = now()->subDays(30);
+    $to = now();
+    $analytics = BioPages::analytics();
+
+    $summary     = $analytics->summary($page, $from, $to, tenantId: 'acme');
+    $daily       = $analytics->viewsPerDay($page, $from, $to, tenantId: 'acme');
+    $countries   = $analytics->viewsByCountry($page, $from, $to, tenantId: 'acme');
+    $devices     = $analytics->viewsByDevice($page, $from, $to, tenantId: 'acme');
+    $referrers   = $analytics->topReferrers($page, $from, $to, tenantId: 'acme', limit: 10);
+    $blockClicks = $analytics->blockClickBreakdown($page, $from, $to, tenantId: 'acme');
+    $matrix      = $analytics->countryByBlockMatrix($page, $from, $to, tenantId: 'acme');
+    ```
+  </Tab>
+
+  <Tab title="Rust">
+    ```rust
+    use chrono::{Duration, Utc};
+
+    let to = Some(Utc::now());
+    let from = Some(Utc::now() - Duration::days(30));
+    let analytics = manager.analytics();
+
+    let summary      = analytics.summary(&page, from, to, Some("acme"))?;
+    let daily        = analytics.views_per_day(&page, from, to, Some("acme"))?;
+    let countries    = analytics.views_by_country(&page, from, to, Some("acme"))?;
+    let devices      = analytics.views_by_device(&page, from, to, Some("acme"))?;
+    let referrers    = analytics.top_referrers(&page, from, to, Some("acme"), Some(10))?;
+    let block_clicks = analytics.block_click_breakdown(&page, from, to, Some("acme"))?;
+    let matrix       = analytics.country_by_block_matrix(&page, from, to, Some("acme"))?;
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    ```go
+    to := time.Now().UTC()
+    from := to.Add(-30 * 24 * time.Hour)
+    tenant := "acme"
+    filter := biopage.AnalyticsFilter{From: &from, To: &to, TenantID: &tenant}
+
+    analytics := engine.Analytics()
+
+    summary, err     := analytics.Summary(ctx, page, filter)
+    daily, err       := analytics.ViewsPerDay(ctx, page, filter)
+    countries, err   := analytics.ViewsByCountry(ctx, page, filter)
+    devices, err     := analytics.ViewsByDevice(ctx, page, filter)
+    referrers, err   := analytics.TopReferrers(ctx, page, filter, 10)
+    blockClicks, err := analytics.BlockClickBreakdown(ctx, page, filter)
+    matrix, err      := analytics.CountryByBlockMatrix(ctx, page, filter)
+    ```
+  </Tab>
+</Tabs>

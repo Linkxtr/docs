@@ -1,10 +1,10 @@
 ---
 title: "Linkxtr Open Source Documentation"
 sidebarTitle: "Home"
-description: "Product-first documentation for Linkxtr QR Code, Linkxtr Links (PHP, Rust, and Go), Filament QR Code, and Filament Links."
+description: "Product-first documentation for Linkxtr QR Code, Linkxtr Links, Linkxtr Bio Pages (PHP, Rust, and Go), Filament QR Code, Filament Links, and Filament Biopage."
 ---
 
-Welcome to **Linkxtr Docs** — the unified documentation hub for Linkxtr's open-source ecosystem across **PHP**, **Rust**, and **Go**: **QR Code** (`linkxtr/laravel-qrcode`, `linkxtr-qrcode`, `laravel-qrcode-go`), **Links** (`linkxtr/laravel-links`, `linkxtr-links`, `laravel-links-go`), **Filament QR Code** (`linkxtr/filament-qrcode`), and **Filament Links** (`linkxtr/filament-links`).
+Welcome to **Linkxtr Docs** — the unified documentation hub for Linkxtr's open-source ecosystem across **PHP**, **Rust**, and **Go**: **QR Code** (`linkxtr/laravel-qrcode`, `linkxtr-qrcode`, `laravel-qrcode-go`), **Links** (`linkxtr/laravel-links`, `linkxtr-links`, `laravel-links-go`), **Bio Pages** (`linkxtr/laravel-biopage`, `linkxtr-biopage`, `laravel-biopage-go`), **Filament QR Code** (`linkxtr/filament-qrcode`), **Filament Links** (`linkxtr/filament-links`), and **Filament Biopage** (`linkxtr/filament-biopage`).
 
 ## Products
 
@@ -20,6 +20,12 @@ Welcome to **Linkxtr Docs** — the unified documentation hub for Linkxtr's open
   </Card>
   <Card title="Filament Links" icon="chart-mixed" href="/filament-links/introduction">
     Drop-in Filament v5 admin UI (`linkxtr/filament-links`) for short links, campaigns, retargeting pixels, `BuildQrCodeAction`, and 5 analytics widgets.
+  </Card>
+  <Card title="Bio Pages" icon="id-card" href="/biopages/introduction">
+    Headless Link-in-Bio pages composing QR Code + Links with 7 block types, 1-color theming, pixels, and funnel analytics across **PHP** (`linkxtr/laravel-biopage`), **Rust** (`linkxtr-biopage`), and **Go** (`laravel-biopage-go`).
+  </Card>
+  <Card title="Filament Biopage" icon="layer-group" href="/filament-biopage/introduction">
+    **v1.0.0 Live** — Drop-in Filament v5 admin UI (`linkxtr/filament-biopage`) with `BioPageResource`, 7-block repeater, QR actions, and 4 analytics widgets.
   </Card>
 </CardGroup>
 
@@ -217,6 +223,23 @@ Pick your runtime below — your selected language tab stays synced across every
   </Card>
   <Card title="Analytics Widgets" icon="chart-line" href="/filament-links/analytics-widgets">
     Five pre-built Filament v5 dashboard widgets backed by `Links::analytics()` with tenant-aware scoping.
+  </Card>
+</CardGroup>
+
+## Explore Bio Pages & Filament Biopage
+
+<CardGroup cols={2}>
+  <Card title="Bio Pages Introduction" icon="id-card" href="/biopages/introduction">
+    Compose QR Code + Links into branded Link-in-Bio pages across PHP, Rust, and Go with `SPEC.md` parity.
+  </Card>
+  <Card title="Pages & 7 Block Types" icon="cubes" href="/biopages/pages-and-blocks">
+    Use `link`, `social` (13 inline SVGs), `contact`, `heading`, `text`, `divider`, and `qr_card` with scheduled windows.
+  </Card>
+  <Card title="Filament Biopage" icon="table-cells" href="/filament-biopage/introduction">
+    Drop-in Filament v5 `BioPageResource`, 7-block repeater, minimal theme picker, and `FilamentBiopagePlugin`.
+  </Card>
+  <Card title="QR Actions & Widgets" icon="chart-mixed" href="/filament-biopage/qr-actions-and-widgets">
+    `BuildBioPageQrCodeAction`, `OpenBioPageAction`, and 4 tenant-aware portfolio/page analytics widgets.
   </Card>
 </CardGroup>
 

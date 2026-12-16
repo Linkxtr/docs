@@ -1,0 +1,248 @@
+---
+title: "Quickstart: Create & Serve a Bio Page"
+sidebarTitle: "Quickstart"
+description: "Create a branded bio page, attach retargeting pixels, add tracked blocks, generate a ?src=qr QR code, and query funnel analytics in five minutes."
+---
+
+Once you have [installed Linkxtr Bio Pages](/biopages/installation), you can build a full Link-in-Bio page with tracked short links, retargeting pixels, QR codes, and analytics across **PHP**, **Rust**, and **Go**.
+
+## 1. Create a bio page with a pixel and blocks
+
+<Tabs>
+  <Tab title="PHP">
+    Use the `Linkxtr\Biopage\Facades\BioPages` facade alongside `LinkPixel` from `linkxtr/laravel-links`:
+
+    ```php
+    use Linkxtr\Biopage\Enums\BlockType;
+    use Linkxtr\Biopage\Facades\BioPages;
+    use Linkxtr\Links\Enums\PixelProvider;
+    use Linkxtr\Links\Models\LinkPixel;
+
+    $pixel = LinkPixel::query()->create([
+        'name' => 'Creator Meta Pixel',
+        'provider' => PixelProvider::Meta,
+        'pixel_id' => '123456789012345',
+        'is_active' => true,
+    ]);
+
+    $page = BioPages::create([
+        'handle' => 'khaled',
+        'display_name' => 'Khaled Sadek',
+        'bio' => 'Building open-source Laravel, Rust & Go tools.',
+        'avatar_url' => 'https://cdn.example.com/avatar.jpg',
+        'theme' => [
+            'primary_color' => '#ff5600',
+            'mode' => 'system', // 'light' | 'dark' | 'system'
+        ],
+    ], [$pixel->id]);
+
+    // Link block automatically creates & syncs a tracked Link (/l/bp-...)
+    BioPages::addBlock($page, [
+        'type' => BlockType::Link,
+        'label' => 'Linkxtr Documentation',
+        'url' => 'https://docs.linkx.tr',
+        'payload' => ['subtitle' => 'PHP, Rust & Go open-source guides'],
+    ]);
+
+    BioPages::addBlock($page, [
+        'type' => BlockType::Social,
+        'url' => 'https://github.com/Linkxtr',
+        'payload' => ['platform' => 'github'],
+    ]);
+
+    BioPages::addBlock($page, [
+        'type' => BlockType::QrCard,
+        'label' => 'Share Profile',
+        'payload' => ['caption' => 'Scan to open on mobile', 'size' => 220],
+    ]);
+
+    // Canonical URLs & QR code
+    $url = BioPages::publicUrl($page);            // https://your-app.com/@khaled
+    $qrUrl = BioPages::publicUrl($page, qr: true); // https://your-app.com/@khaled?src=qr
+    $qrSvg = BioPages::qrCodeSvg($page);
+    ```
+  </Tab>
+
+  <Tab title="Rust">
+    Initialize `BioPageManager` with `SqliteBioPageStore` (or `InMemoryBioPageStore`) and `LinkManager`:
+
+    ```rust
+    use std::sync::Arc;
+    use linkxtr_biopage::prelude::*;
+    use linkxtr_links::config::LinksConfig;
+    use linkxtr_links::enums::PixelProvider;
+    use linkxtr_links::manager::LinkManager;
+    use linkxtr_links::models::NewLinkPixel;
+
+    fn main() -> Result<(), BioPageError> {
+        let store = Arc::new(InMemoryBioPageStore::new());
+        let link_manager = Arc::new(LinkManager::from_config(LinksConfig::default(), store.clone()));
+        let manager = BioPageManager::from_config(BiopageConfig::default(), store, link_manager);
+
+        let pixel = manager
+            .link_manager()
+            .create_pixel(NewLinkPixel::new("Creator Meta Pixel", PixelProvider::Meta, "123456789012345"))
+            .map_err(|e| BioPageError::Storage(e.to_string()))?;
+
+        let mut input = NewBioPage::new("khaled", "Khaled Sadek");
+        input.bio = Some("Building open-source Laravel, Rust & Go tools.".to_owned());
+        input.theme = Some(ThemeSettings::new("#ff5600", ThemeMode::System)?);
+
+        let page = manager.create(input, &[pixel.id])?;
+
+        manager.add_block(page.id, NewBioBlock::link("Linkxtr Documentation", "https://docs.linkx.tr"))?;
+        manager.add_block(page.id, NewBioBlock::social(SocialPlatform::GitHub, "https://github.com/Linkxtr"))?;
+        manager.add_block(page.id, NewBioBlock::qr_card())?;
+
+        let qr_url = manager.public_url(&page, true);
+        let qr_svg = manager.qr_code_svg(&page)?;
+        println!("QR URL: {qr_url} ({} bytes SVG)", qr_svg.len());
+        Ok(())
+    }
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    Use `biopage.NewSQLStore` (or `biopage.NewMemoryStore()`) with `biopage.NewEngine(store)`:
+
+    ```go
+    package main
+
+    import (
+    	"context"
+    	"database/sql"
+    	"fmt"
+    	"log"
+
+    	_ "modernc.org/sqlite"
+
+    	biopage "github.com/Linkxtr/laravel-biopage-go"
+    	links "github.com/Linkxtr/laravel-links-go"
+    )
+
+    func main() {
+    	ctx := context.Background()
+    	db, err := sql.Open("sqlite", "file:biopage.db?_pragma=foreign_keys(1)")
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	defer db.Close()
+
+    	store, err := biopage.NewSQLStore(db, biopage.DialectSQLite)
+    	if err != nil {
+    		log.Fatal(err)
+    	}
+    	if err := store.MigrateAll(ctx); err != nil {
+    		log.Fatal(err)
+    	}
+
+    	engine := biopage.NewEngine(store)
+    	defer engine.Close()
+
+    	pixel := &links.LinkPixel{
+    		Name:     "Creator Meta Pixel",
+    		Provider: links.PixelProviderMeta,
+    		PixelID:  "123456789012345",
+    		IsActive: true,
+    	}
+    	_ = store.LinkStore().CreatePixel(ctx, pixel)
+
+    	mgr := engine.Manager()
+    	bio := "Building open-source Laravel, Rust & Go tools."
+    	page := &biopage.BioPage{
+    		Handle:      "khaled",
+    		DisplayName: "Khaled Sadek",
+    		Bio:         &bio,
+    		Theme:       &biopage.ThemeConfig{PrimaryColor: "#ff5600", Mode: biopage.ThemeModeSystem},
+    	}
+    	_ = mgr.CreatePage(ctx, page, []int64{pixel.ID})
+
+    	lbl, url := "Linkxtr Documentation", "https://docs.linkx.tr"
+    	_ = mgr.AddBlock(ctx, page.ID, &biopage.BioBlock{
+    		Type:     biopage.BlockTypeLink,
+    		Label:    &lbl,
+    		URL:      &url,
+    		IsActive: true,
+    	})
+
+    	qrURL := mgr.PublicURL(page.Handle, true, "https://bio.example.com")
+    	qrSVG, _ := mgr.QRCodeSVG(page, "https://bio.example.com")
+    	fmt.Printf("QR URL: %s (%d bytes SVG)\n", qrURL, len(qrSVG))
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## 2. Resolve, render, and query funnel analytics
+
+<Tabs>
+  <Tab title="PHP">
+    `BioPageServiceProvider` automatically mounts `GET /@{handle}` (`laravel-biopage.show`). Query any of the 7 analytics reports via `BioPages::analytics()`:
+
+    ```php
+    use Linkxtr\Biopage\Facades\BioPages;
+
+    $from = now()->subDays(30);
+    $to = now();
+
+    $summary = BioPages::analytics()->summary($page, $from, $to);
+    $daily = BioPages::analytics()->viewsPerDay($page, $from, $to);
+    $blockClicks = BioPages::analytics()->blockClickBreakdown($page, $from, $to);
+    $matrix = BioPages::analytics()->countryByBlockMatrix($page, $from, $to);
+    ```
+  </Tab>
+
+  <Tab title="Rust">
+    Resolve and render a page programmatically with `manager.resolve_and_render(...)` and query `manager.analytics()`:
+
+    ```rust
+    let (outcome, pending) = manager.resolve_and_render(
+        "khaled",
+        None,
+        &ViewContext {
+            query_string: Some("src=qr".to_owned()),
+            ..Default::default()
+        },
+    )?;
+    manager.resolution().ingest_view(&pending)?;
+    assert_eq!(outcome.status, 200);
+
+    let summary = manager.analytics().summary(&page, None, None, None)?;
+    let block_clicks = manager.analytics().block_click_breakdown(&page, None, None, None)?;
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    Resolve, render, record a view, and query `engine.Analytics()`:
+
+    ```go
+    cached, err := engine.ResolvePublishedByHandle(ctx, "khaled", nil)
+    if err != nil {
+        log.Fatal(err)
+    }
+    html, err := engine.RenderPage(cached, "https://bio.example.com")
+    if err != nil {
+        log.Fatal(err)
+    }
+    _ = engine.ProcessView(ctx, biopage.ViewEvent{
+        BioPageID: cached.ID,
+        Handle:    cached.Handle,
+        IsQRScan:  true,
+    })
+
+    summary, err := engine.Analytics().Summary(ctx, page, biopage.AnalyticsFilter{})
+    blockClicks, err := engine.Analytics().BlockClickBreakdown(ctx, page, biopage.AnalyticsFilter{})
+    ```
+  </Tab>
+</Tabs>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Pages & 7 Block Types" icon="cubes" href="/biopages/pages-and-blocks">
+    Inspect strict validation schemas for all 7 block types, 13 social SVGs, safe URLs, and scheduling.
+  </Card>
+  <Card title="Theming & Publishable Views" icon="palette" href="/biopages/theming-and-views">
+    Customize `--bp-primary`, light/dark/system mode, and publishable Blade templates.
+  </Card>
+</CardGroup>

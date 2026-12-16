@@ -1,0 +1,58 @@
+---
+title: "BioPageResource & 7-Block Repeater"
+sidebarTitle: "Resource & Block Repeater"
+description: "Explore BioPageResource, BioPageForm (live handle preview, pixel sync, minimal theme picker), BioBlockRepeater for all 7 block types, and BioPagesTable."
+---
+
+`FilamentBiopagePlugin` registers `BioPageResource` (`Linkxtr\Biopage\Models\BioPage`) powered directly by `BioPages::` (`linkxtr/laravel-biopage`) and `BioPageBlockSynchronizer`.
+
+## `BioPageForm` sections
+
+### 1. Profile & routing
+- **`handle`**: Required `maxLength(64)` input with `live(onBlur: true)` canonical URL preview (`/@handle`), normalized via `HandleValidator::normalize()`, uniqueness enforced, and validated with `BioPageValidationRules::handleRule()` (format + `reserved_handles`).
+- **`display_name`**: Required (`maxLength(150)`).
+- **`status`**: `BioPageStatus` select (`Published`, `Draft`, `Archived`; defaults to `Published`).
+- **`campaign_id`**: Searchable, preloaded relationship selector for `LinkCampaign` (tenant-filtered).
+- **`avatar_url`**: Optional URL (`maxLength(2048)`) validated with `BioPageValidationRules::avatarUrlRule()` (`http`/`https` only).
+- **`pixels`**: Searchable, multi-select `LinkPixel` relationship selector (tenant-filtered) that calls `BioPages::syncPixels($record, $ids)` on save—propagating pixel changes to every linked short link and flushing cache.
+- **`bio`**: Full-width multi-line biography textarea.
+
+### 2. Minimal Theme Picker (`theme`)
+Backed by `ThemeValidator::resolveDefaults()`:
+- **`theme.primary_color`**: Filament `ColorPicker::make('theme.primary_color')->hex()` (default `#ff5600`) validated against `#RRGGBB`.
+- **`theme.mode`**: `ThemeMode` select (`System`, `Light`, `Dark`; default `system`).
+
+### 3. SEO Metadata *(collapsed section)*
+- **`seo_title`**: Optional custom `<title>` / `og:title` (`maxLength(160)`).
+- **`seo_description`**: Optional `<meta name="description">` / `og:description` (`maxLength(320)`).
+
+## `BioBlockRepeater` — All 7 block schemas
+
+`BioBlockRepeater` provides a reorderable, collapsible Filament `Repeater` where selecting `type` dynamically shows and validates the exact fields for each `BlockType`:
+
+| Block type | Dynamic fields shown | Validation & sync behavior |
+|---|---|---|
+| **Link Button** (`link`) | `label` (required), `url` (required), `payload.subtitle` | Validates `http`/`https`/`mailto`/`tel`/`sms` via `SafeUrlValidator`; auto-creates & syncs `bp-{ulid}` short link in `laravel-links`. |
+| **Social Profile** (`social`) | `payload.platform` (required, 13 `SocialPlatform` cases), `url` (required), optional `label` | Validates `http`/`https`/`mailto`/`tel` URLs; renders bundled inline SVG icon. |
+| **Contact Card** (`contact`) | Optional `label`, `payload.email`, `payload.phone`, `payload.whatsapp`, `payload.website`, `payload.location` | Requires at least one contact field (`isContactWithoutAnyField` guard). |
+| **Section Heading** (`heading`) | `label` (required), `payload.subtitle` | Renders section header without outbound URL. |
+| **Text Block** (`text`) | Optional `label`, `payload.body` (required `Textarea`) | Renders escaped multi-line copy (`nl2br`). |
+| **Divider** (`divider`) | No content inputs | Hides `label` and `url`; renders `<hr class="bp-divider">`. |
+| **QR Code Card** (`qr_card`) | Optional `label`, `payload.caption`, `payload.size` (`120..1024`) | Embeds a scannable `?src=qr` QR code card via `linkxtr/laravel-qrcode`. |
+
+Every block item also includes:
+- **`is_active`** (`Toggle`, default `true`)
+- **`starts_at`** (`DateTimePicker`) & **`ends_at`** (`DateTimePicker` with `->afterOrEqual('starts_at')`)
+- **Drag-and-drop ordering**: Persisted atomically to `sort_order` via `BioPageBlockSynchronizer` (`createWithBlocks` / `updateWithBlocks`).
+
+## `BioPagesTable` & record actions
+
+- **Inline `QrCodeColumn`**: Renders a `44px` previewable, downloadable QR code encoding `BioPages::publicUrl($record, qr: true)` (`?src=qr`).
+- **Handle / Public URL**: Copyable canonical URL (`BioPages::publicUrl($record)`).
+- **Columns**: `display_name`, `campaign.name` badge, `status` color-coded badge (`success` / `warning` / `gray`), `blocks_count`, and `views_count`.
+- **Filters**: Filter by `status` and `campaign`.
+- **Record actions**:
+  - `BuildBioPageQrCodeAction::make()` — Live SVG preview & SVG/PNG download modal.
+  - `OpenBioPageAction::make()` — Opens the live public page in a new tab.
+  - `toggleStatus` — One-click Publish / Draft toggle via `BioPages::publish()` / `BioPages::draft()`.
+  - `EditAction` (with `OpenBioPageAction`, `BuildBioPageQrCodeAction`, and `DeleteAction` in the edit header) & `DeleteAction` (calling `BioPages::delete($record)`).

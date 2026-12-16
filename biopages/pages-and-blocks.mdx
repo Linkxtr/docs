@@ -1,0 +1,204 @@
+---
+title: "Pages, 7 Block Types & Scheduling"
+sidebarTitle: "Pages & 7 Block Types"
+description: "Page lifecycle states (published, draft, archived), strict schemas for all 7 block types, 13 inline SVG social platforms, XSS-safe URL validation, and starts_at/ends_at windows."
+---
+
+Every `BioPage` manages an ordered list of `BioBlock` entries validated strictly against the 7 `BlockType` contracts defined in `SPEC.md` §5.
+
+## Page lifecycle (`BioPageStatus`)
+
+| Status | PHP | Rust | Go | Public HTTP behavior |
+|---|---|---|---|---|
+| **Published** | `BioPageStatus::Published` | `BioPageStatus::Published` | `biopage.BioPageStatusPublished` | **HTTP `200`** — renders page and records view |
+| **Draft** | `BioPageStatus::Draft` | `BioPageStatus::Draft` | `biopage.BioPageStatusDraft` | **HTTP `404`** — hidden from public visitors |
+| **Archived** | `BioPageStatus::Archived` | `BioPageStatus::Archived` | `biopage.BioPageStatusArchived` | **HTTP `410`** — retired permanently |
+
+## The 7 block types (`BlockType`)
+
+| Block type | `label` | `url` | Strict `payload` contract |
+|---|---|---|---|
+| `link` | Required (`1..255`) | Required (`http`, `https`, `mailto`, `tel`, `sms`) | `null` or `{ subtitle?: non-empty string }` |
+| `social` | Optional (defaults to `SocialPlatform` label) | Required (`http`, `https`, `mailto`, `tel`) | Required `{ platform: SocialPlatform }` |
+| `contact` | Optional (`1..255`) | Must be `null` | Required non-empty subset of `{ email, phone, whatsapp, website, location }` |
+| `heading` | Required (`1..255`) | Must be `null` | `null` or `{ subtitle?: non-empty string }` |
+| `text` | Optional (`1..255`) | Must be `null` | Required `{ body: non-empty string }` |
+| `divider` | Normalized to `null` | Must be `null` | Must be `null` |
+| `qr_card` | Optional (`1..255`, defaults to `"Scan QR Code"`) | Must be `null` | `null` or `{ caption?: non-empty string, size?: int (120..1024) }` |
+
+### 13 bundled inline SVG social icons (`SocialPlatform`)
+
+`social` blocks (and `contact` cards) render crisp, zero-external-request inline SVGs via `SocialIconRenderer` / `RenderSocialIcon` across 13 platforms:
+
+`instagram`, `tiktok`, `youtube`, `x`, `linkedin`, `github`, `facebook`, `snapchat`, `whatsapp`, `telegram`, `website`, `email`, and `phone`.
+
+## Creating & reordering all 7 block types
+
+<Tabs>
+  <Tab title="PHP">
+    ```php
+    use Linkxtr\Biopage\Enums\BlockType;
+    use Linkxtr\Biopage\Facades\BioPages;
+
+    // 1. Tracked Link Button (auto-creates a Link in linkxtr/laravel-links for http/https)
+    $b1 = BioPages::addBlock($page, [
+        'type' => BlockType::Link,
+        'label' => 'Book a Consultation',
+        'url' => 'https://cal.example.com/khaled',
+        'payload' => ['subtitle' => '30-min architecture review'],
+        'starts_at' => now(),
+        'ends_at' => now()->addMonth(),
+    ]);
+
+    // 2. Social Profile (13 bundled inline SVG icons)
+    $b2 = BioPages::addBlock($page, [
+        'type' => BlockType::Social,
+        'url' => 'https://github.com/Linkxtr',
+        'payload' => ['platform' => 'github'],
+    ]);
+
+    // 3. Contact Action Card (mailto:, tel:, wa.me, website, location)
+    $b3 = BioPages::addBlock($page, [
+        'type' => BlockType::Contact,
+        'label' => 'Direct Contact',
+        'payload' => [
+            'email' => 'hello@example.com',
+            'phone' => '+1 555 234 5678',
+            'whatsapp' => '+15552345678',
+            'website' => 'https://example.com',
+            'location' => 'Cairo, Egypt',
+        ],
+    ]);
+
+    // 4-7. Heading, Text, Divider & Embedded QR Card
+    $b4 = BioPages::addBlock($page, ['type' => BlockType::Heading, 'label' => 'Resources', 'payload' => ['subtitle' => 'Open source']]);
+    $b5 = BioPages::addBlock($page, ['type' => BlockType::Text, 'payload' => ['body' => 'New releases every week.']]);
+    $b6 = BioPages::addBlock($page, ['type' => BlockType::Divider]);
+    $b7 = BioPages::addBlock($page, [
+        'type' => BlockType::QrCard,
+        'label' => 'Share Profile',
+        'payload' => ['caption' => 'Scan to open on mobile', 'size' => 220],
+    ]);
+
+    // Reorder blocks atomically & flush cache
+    BioPages::reorderBlocks($page, [$b4->id, $b1->id, $b2->id, $b3->id, $b5->id, $b6->id, $b7->id]);
+    ```
+  </Tab>
+
+  <Tab title="Rust">
+    ```rust
+    use chrono::{Duration, Utc};
+    use serde_json::json;
+    use linkxtr_biopage::prelude::*;
+
+    let mut link = NewBioBlock::link("Book a Consultation", "https://cal.example.com/khaled");
+    link.payload = Some(json!({ "subtitle": "30-min architecture review" }));
+    link.starts_at = Some(Utc::now());
+    link.ends_at = Some(Utc::now() + Duration::days(30));
+    let b1 = manager.add_block(page.id, link)?;
+
+    let b2 = manager.add_block(page.id, NewBioBlock::social(SocialPlatform::GitHub, "https://github.com/Linkxtr"))?;
+
+    let mut b3_in = NewBioBlock::contact(json!({
+        "email": "hello@example.com",
+        "phone": "+1 555 234 5678",
+        "whatsapp": "+15552345678",
+        "website": "https://example.com",
+        "location": "Cairo, Egypt"
+    }));
+    b3_in.label = Some("Direct Contact".to_owned());
+    let b3 = manager.add_block(page.id, b3_in)?;
+
+    let b4 = manager.add_block(page.id, NewBioBlock::heading("Resources"))?;
+    let b5 = manager.add_block(page.id, NewBioBlock::text("New releases every week."))?;
+    let b6 = manager.add_block(page.id, NewBioBlock::divider())?;
+
+    let mut b7_in = NewBioBlock::qr_card();
+    b7_in.label = Some("Share Profile".to_owned());
+    b7_in.payload = Some(json!({ "caption": "Scan to open on mobile", "size": 220 }));
+    let b7 = manager.add_block(page.id, b7_in)?;
+
+    manager.reorder_blocks(page.id, &[b4.id, b1.id, b2.id, b3.id, b5.id, b6.id, b7.id])?;
+    ```
+  </Tab>
+
+  <Tab title="Go">
+    ```go
+    now := time.Now().UTC()
+    later := now.Add(30 * 24 * time.Hour)
+    b1Label, b1URL := "Book a Consultation", "https://cal.example.com/khaled"
+    b1 := &biopage.BioBlock{
+        Type:     biopage.BlockTypeLink,
+        Label:    &b1Label,
+        URL:      &b1URL,
+        Payload:  map[string]any{"subtitle": "30-min architecture review"},
+        IsActive: true,
+        StartsAt: &now,
+        EndsAt:   &later,
+    }
+    _ = mgr.AddBlock(ctx, page.ID, b1)
+
+    b2URL := "https://github.com/Linkxtr"
+    b2 := &biopage.BioBlock{
+        Type:     biopage.BlockTypeSocial,
+        URL:      &b2URL,
+        Payload:  map[string]any{"platform": biopage.SocialGitHub.String()},
+        IsActive: true,
+    }
+    _ = mgr.AddBlock(ctx, page.ID, b2)
+
+    b3Label := "Direct Contact"
+    b3 := &biopage.BioBlock{
+        Type:  biopage.BlockTypeContact,
+        Label: &b3Label,
+        Payload: map[string]any{
+            "email":    "hello@example.com",
+            "phone":    "+1 555 234 5678",
+            "whatsapp": "+15552345678",
+            "website":  "https://example.com",
+            "location": "Cairo, Egypt",
+        },
+        IsActive: true,
+    }
+    _ = mgr.AddBlock(ctx, page.ID, b3)
+
+    b4Label := "Resources"
+    b4 := &biopage.BioBlock{Type: biopage.BlockTypeHeading, Label: &b4Label, IsActive: true}
+    _ = mgr.AddBlock(ctx, page.ID, b4)
+
+    b5 := &biopage.BioBlock{Type: biopage.BlockTypeText, Payload: map[string]any{"body": "New releases every week."}, IsActive: true}
+    _ = mgr.AddBlock(ctx, page.ID, b5)
+
+    b6 := &biopage.BioBlock{Type: biopage.BlockTypeDivider, IsActive: true}
+    _ = mgr.AddBlock(ctx, page.ID, b6)
+
+    b7Label := "Share Profile"
+    b7 := &biopage.BioBlock{
+        Type:     biopage.BlockTypeQRCard,
+        Label:    &b7Label,
+        Payload:  map[string]any{"caption": "Scan to open on mobile", "size": 220},
+        IsActive: true,
+    }
+    _ = mgr.AddBlock(ctx, page.ID, b7)
+
+    _ = mgr.ReorderBlocks(ctx, page.ID, []int64{b4.ID, b1.ID, b2.ID, b3.ID, b5.ID, b6.ID, b7.ID})
+    ```
+  </Tab>
+</Tabs>
+
+## Safe URL validation (`SafeUrlValidator`)
+
+To prevent stored XSS and protocol-smuggling attacks across creator profiles, `SafeUrlValidator` enforces strict rules on `avatar_url`, `link`, `social`, and `contact` blocks:
+
+- Rejects empty strings, ASCII control characters (`0x00–0x1F`, `0x7F`), protocol-relative URLs (`//evil.example`), and disallowed schemes (`javascript:`, `data:`, `vbscript:`, `file:`).
+- **`http` / `https`**: must validate as a URL with a non-empty host.
+- **`mailto`**: target before `?` must pass email validation.
+- **`tel` / `sms`**: target before `?` must match `^[+0-9().\s-]+$` containing `5–20` digits.
+
+## Scheduled visibility (`starts_at` / `ends_at`)
+
+Every block supports inclusive `starts_at` and `ends_at` timestamps (`ends_at >= starts_at` enforced on write):
+
+- The page cache stores **all** blocks for the bio page alongside their schedule timestamps.
+- At read time, `activeBlocks()` filters `is_active === true && (starts_at === null || starts_at <= now) && (ends_at === null || ends_at >= now)`.
+- Scheduled promotions automatically appear and disappear on time without requiring a cache flush when the window opens or closes.

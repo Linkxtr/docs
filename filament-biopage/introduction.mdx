@@ -1,0 +1,51 @@
+---
+title: "Filament Biopage Plugin"
+sidebarTitle: "Introduction"
+description: "Drop-in Filament v5 admin UI (v1.0.0) for branded Link-in-Bio pages, 7-block repeaters, scannable QR codes, retargeting pixels, and 4 funnel analytics widgets."
+---
+
+**Filament Biopage** (`linkxtr/filament-biopage` **`v1.0.0`**) provides a production-ready Filament v5 admin interface on top of [`linkxtr/laravel-biopage`](/biopages/introduction), [`linkxtr/filament-links`](/filament-links/introduction), and [`linkxtr/filament-qrcode`](/filament/introduction).
+
+- **GitHub**: [`Linkxtr/filament-biopage`](https://github.com/Linkxtr/filament-biopage)
+- **Packagist**: [`linkxtr/filament-biopage`](https://packagist.org/packages/linkxtr/filament-biopage)
+
+Zero duplicated validation or analytics SQL, zero extra database tables — just drop-in Filament v5 resources, a 7-block repeater, live QR preview/export actions, and four funnel analytics widgets.
+
+<CardGroup cols={2}>
+  <Card title="BioPageResource & Theme Picker" icon="id-card" href="/filament-biopage/resource-and-blocks">
+    Handle validation with live `/@handle` URL preview, pixel sync, SEO metadata, and a single `--bp-primary` hex color + Light/Dark/System theme picker.
+  </Card>
+  <Card title="7-Block Repeater" icon="cubes" href="/filament-biopage/resource-and-blocks">
+    Reorderable `BioBlockRepeater` supporting `link`, `social` (13 platforms), `contact`, `heading`, `text`, `divider`, and `qr_card` with `starts_at`/`ends_at` windows.
+  </Card>
+  <Card title="QR & Open Actions" icon="qrcode" href="/filament-biopage/qr-actions-and-widgets">
+    Inline `?src=qr` `QrCodeColumn`, `OpenBioPageAction`, and `BuildBioPageQrCodeAction` modal with SVG vector & extension-safe 1024px PNG export.
+  </Card>
+  <Card title="4 Analytics Widgets" icon="chart-mixed" href="/filament-biopage/qr-actions-and-widgets">
+    Portfolio-wide or single-page scoped widgets backed by `BioPages::analytics()` with automatic tenant filtering.
+  </Card>
+</CardGroup>
+
+## Why `linkxtr/filament-biopage` vs. building DIY?
+
+| Capability | Building DIY | `linkxtr/filament-biopage` |
+|---|---|---|
+| **Handle & URL safety** | Custom regexes & open-redirect risks | Delegates directly to `HandleValidator` & `SafeUrlValidator` with live public URL preview |
+| **7-block page builder** | Fragile JSON forms & broken ordering | Ordered `BioBlockRepeater` for `link`, `social`, `contact`, `heading`, `text`, `divider`, and `qr_card` |
+| **Auto short-link & pixel sync** | Manual link creation & stale pixels | Every `link` block auto-creates & syncs tracked short links and pixels via `BioPageBlockSynchronizer` |
+| **QR attribution (`?src=qr`)** | Ad-hoc QR generation & uncaught GD/Imagick crashes | Inline `QrCodeColumn` + `BuildBioPageQrCodeAction` modal with extension-safe SVG & 1024px PNG export |
+| **Funnel & geo analytics** | Slow custom SQL queries | 4 Filament v5 widgets backed by `BioPages::analytics()` (portfolio-wide & per-page) |
+| **Multi-tenancy** | Repeating tenant scopes across resources & widgets | Built-in `->tenantAware()` & `->tenancyColumn()` scoping via `PanelTenantResolver` |
+
+## Compatibility matrix
+
+| Requirement | Supported versions |
+|---|---|
+| **PHP** | `^8.4` (`8.4`, `8.5`, `8.6`) |
+| **Laravel** | `12.x`, `13.x` |
+| **Filament** | `^5.0` |
+| **Bio Pages Engine** | `linkxtr/laravel-biopage ^1.0` (installed automatically) |
+| **Links UI Engine** | `linkxtr/filament-links ^1.0` (installed automatically) |
+| **QR UI Engine** | `linkxtr/filament-qrcode ^1.0` (installed automatically) |
+
+Proceed to [Installation & Tenancy](/filament-biopage/installation) to register `FilamentBiopagePlugin` on your panel.

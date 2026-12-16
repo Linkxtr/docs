@@ -1,0 +1,176 @@
+---
+title: "HTTP & Framework Integration"
+sidebarTitle: "HTTP Integration"
+description: "Mount public bio page routes in Laravel web middleware, Rust Axum & laravel-rust, and Go net/http & go.laravel.com."
+---
+
+Every Linkxtr Bio Pages runtime provides both zero-config framework integration and standalone HTTP adapters.
+
+<Tabs>
+  <Tab title="PHP">
+    ### Automatic `web` route registration
+
+    By default (`LARAVEL_BIOPAGE_ROUTES_ENABLED=true`), `BioPageServiceProvider` registers the public bio page route under `laravel-biopage.middleware` (default `['web']`) with route name `laravel-biopage.show`:
+
+    - `prefix = '@'` -> `GET /@{handle}`
+    - `prefix = ''` -> `GET /{handle}`
+    - `prefix = 'bio'` -> `GET /bio/{handle}`
+
+    Route parameter constraint: `->where('handle', '[a-zA-Z0-9._\-]+')`. If `laravel-biopage.domain` is set, the route group automatically binds to that domain.
+
+    ### Custom multi-tenant or custom controller routing
+
+    If you resolve tenants from subdomains or custom middleware, disable auto-routes in `.env` (`LARAVEL_BIOPAGE_ROUTES_ENABLED=false`) and resolve via `BioPageResolutionEngine` + `BioPageViewModelBuilder`:
+
+    ```php app/Http/Controllers/CustomBioPageController.php
+    namespace App\Http\Controllers;
+
+    use Illuminate\Http\Request;
+    use Illuminate\Http\Response;
+    use Linkxtr\Biopage\Exceptions\BioPageArchivedException;
+    use Linkxtr\Biopage\Exceptions\BioPageNotFoundException;
+    use Linkxtr\Biopage\Services\BioPageResolutionEngine;
+    use Linkxtr\Biopage\Services\BioPageViewModelBuilder;
+
+    final class CustomBioPageController extends Controller
+    {
+        public function show(
+            string $handle,
+            Request $request,
+            BioPageResolutionEngine $engine,
+            BioPageViewModelBuilder $viewModels,
+        ): Response {
+            $tenantId = $request->attributes->get('tenant_id');
+
+            try {
+                $cached = $engine->resolvePublishedByHandle($handle, $tenantId);
+            } catch (BioPageNotFoundException) {
+                abort(404);
+            } catch (BioPageArchivedException) {
+                abort(410);
+            }
+
+            return response()->view('laravel-biopage::show', $viewModels->build($cached), 200);
+        }
+    }
+    ```
+  </Tab>
+
+  <Tab title="Rust">
+    ### Standalone Axum (`biopage_router`) & Laravel for Rust (`BiopageServiceProvider`)
+
+    `linkxtr-biopage` supports both `laravel-rust` auto-wiring and standalone `axum` routers (combining `biopage_router` with `links_router` from `linkxtr-links`):
+
+    <CodeGroup>
+      ```rust Laravel for Rust (BiopageServiceProvider)
+      use std::process::ExitCode;
+      use laravel::Application;
+      use linkxtr_biopage::laravel::BiopageServiceProvider;
+
+      fn main() -> ExitCode {
+          Application::configure()
+              .with_providers(|providers| {
+                  providers.add(BiopageServiceProvider);
+              })
+              .run()
+      }
+      ```
+
+      ```rust Standalone Axum (biopage_router)
+      use std::sync::Arc;
+      use linkxtr_biopage::prelude::*;
+      use linkxtr_links::config::LinksConfig;
+      use linkxtr_links::manager::LinkManager;
+      use linkxtr_links::store::SqliteLinkStore;
+
+      let link_store = Arc::new(SqliteLinkStore::open("app.db")?);
+      let bio_store = Arc::new(SqliteBioPageStore::open("app.db")?);
+      let link_manager = Arc::new(LinkManager::from_config(LinksConfig::default(), link_store));
+      let manager = Arc::new(BioPageManager::from_config(
+          BiopageConfig::default(),
+          bio_store,
+          link_manager,
+      ));
+
+      let app = biopage_router(BiopageRouterState::new(manager));
+      ```
+    </CodeGroup>
+
+    `BiopageServiceProvider` loads all `LARAVEL_BIOPAGE_*` env vars, registers `BioPageStore`, `BioPageManager`, and `ViewWorker`, and mounts the public bio page route when `routes_enabled` is `true`.
+  </Tab>
+
+  <Tab title="Go">
+    ### Standard `net/http` (`biopage.NewServeMux`) & Laravel for Go (`laravelbiopage.Package()`)
+
+    Use `biopage.NewServeMux(engine)` (with optional `biopage.WithTenantResolver(...)` and `biopage.WithAppRootURL(...)`) in standard Go services, or wire `laravelbiopage.Package()` into `go.laravel.com`:
+
+    <CodeGroup>
+      ```go Laravel for Go (laravelbiopage.Package)
+      package main
+
+      import (
+      	laravel "go.laravel.com"
+
+      	"github.com/Linkxtr/laravel-biopage-go/laravelbiopage"
+      	"github.com/Linkxtr/laravel-links-go/laravellinks"
+      )
+
+      func main() {
+      	laravel.Run(laravel.Options{
+      		Packages: []laravel.Package{
+      			laravellinks.Package(),
+      			laravelbiopage.Package(),
+      		},
+      	})
+      }
+      ```
+
+      ```go Standalone net/http (biopage.NewServeMux)
+      package main
+
+      import (
+      	"context"
+      	"database/sql"
+      	"log"
+      	"net/http"
+
+      	_ "modernc.org/sqlite"
+
+      	biopage "github.com/Linkxtr/laravel-biopage-go"
+      	links "github.com/Linkxtr/laravel-links-go"
+      )
+
+      func main() {
+      	ctx := context.Background()
+      	db, err := sql.Open("sqlite", "file:biopage.db?_pragma=foreign_keys(1)")
+      	if err != nil {
+      		log.Fatal(err)
+      	}
+      	defer db.Close()
+
+      	store, err := biopage.NewSQLStore(db, biopage.DialectSQLite)
+      	if err != nil {
+      		log.Fatal(err)
+      	}
+      	if err := store.MigrateAll(ctx); err != nil {
+      		log.Fatal(err)
+      	}
+
+      	engine := biopage.NewEngine(store)
+      	defer engine.Close()
+
+      	linkEngine := links.NewRedirectionEngine(store.LinkStore())
+      	defer linkEngine.Close()
+
+      	mux := http.NewServeMux()
+      	mux.Handle("/", biopage.NewServeMux(engine))
+      	mux.Handle("/l/", links.NewServeMux(linkEngine))
+
+      	log.Fatal(http.ListenAndServe(":8080", mux))
+      }
+      ```
+    </CodeGroup>
+
+    When `laravelbiopage.Package()` is registered, it loads `LARAVEL_BIOPAGE_*` env config, wires `go.laravel.com/cache` (`NewLaravelBioPageCache`), registers the `laravel-biopage.show` route, and exposes `{{ biopage_url "khaled" true }}` and `{{ biopage_path "khaled" }}` in `html/template`.
+  </Tab>
+</Tabs>
