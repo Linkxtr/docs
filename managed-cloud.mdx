@@ -1,0 +1,52 @@
+---
+title: "Self-host (MIT) vs. Linkxtr Managed Cloud"
+sidebarTitle: "Managed Cloud"
+description: "Compare Linkxtr's free MIT open-source packages for PHP, Rust, and Go against zero-ops multi-tenant workspaces on Linkxtr Managed Cloud."
+---
+
+Every core engine in the Linkxtr ecosystem ships under the **MIT License** so you can self-host inside your own **PHP (Laravel + Filament v5)**, **Rust**, or **Go** application. When you prefer skipping queues, GeoIP maintenance, TLS setup, and billing workflows, **Linkxtr Managed Cloud** gives you ready-to-use multi-tenant workspaces hosted on `linkx.tr`.
+
+## Compare your options
+
+| Capability | Self-hosted MIT packages | Linkxtr Managed Cloud |
+|---|---|---|
+| **QR code, links, pixel bridge, and bio page engines** | Free forever (PHP, Rust, Go) | Included and managed |
+| **Filament v5 admin components** | Free (install in your panel) | Pre-configured multi-tenant workspace |
+| **Hosting, cache layer, and SSL** | You operate and scale | Zero-ops managed infrastructure |
+| **Edge GeoIP and click ingestion workers** | You configure and maintain | Managed out of the box |
+| **Smart App Store, OS, Geo, and Language routing (`/s/`)** | Build on your own | Built-in priority rule editor (Pro and higher) |
+| **Global workspace pixels (`Meta`, `TikTok`, `GA4`, `Snapchat`)** | Configure per integration | One-click workspace inheritance |
+| **Team seats, invitations, and role isolation** | Build your own RBAC | Built-in Owner, Admin, Editor, and Viewer roles |
+| **Custom script pixels** | Opt-in in your own config | Disabled by policy for end-user security |
+| **Billing, tax/VAT, and client workspaces** | Not included | Paddle billing and isolated client workspaces |
+| **Vendor lock-in** | None (MIT License) | Core engines remain open-source MIT |
+
+## When to self-host
+
+Choose the open-source packages when you:
+
+- Already run a Laravel 12/13, Filament v5, Rust, or Go service and want native in-app QR codes, links, or bio pages.
+- Need full database residency, custom redirect prefixes, or opt-in custom pixel scripts under your own security review.
+- Prefer direct library integration with no external SaaS subscription.
+
+## When to use Managed Cloud
+
+Choose **Linkxtr Managed Cloud** when you:
+
+- Want to ship branded short links, QR codes, retargeting pixel bridges, and bio pages in minutes without maintaining servers or workers.
+- Need Smart App Store, OS, country, and browser-language routing (`/s/{slug}`) with a visual priority editor.
+- Manage multiple brands or client teams and want isolated workspaces, RBAC invitations, and consolidated funnel analytics.
+
+## Next steps
+
+<CardGroup cols={3}>
+  <Card title="Explore Managed Cloud" icon="cloud" href="https://linkx.tr">
+    Review features, smart routing, pixel bridges, and QR studio on Linkxtr.
+  </Card>
+  <Card title="View cloud pricing" icon="credit-card" href="https://linkx.tr/pricing">
+    Compare dynamic workspace tiers side by side with self-hosted MIT packages.
+  </Card>
+  <Card title="Browse all 12 MIT packages" icon="code-branch" href="https://linkx.tr/open-source">
+    Copy install commands for PHP, Rust, Go, and Filament v5.
+  </Card>
+</CardGroup>

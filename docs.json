@@ -2,7 +2,7 @@
   "$schema": "https://mintlify.com/docs.json",
   "name": "Linkxtr Docs",
   "theme": "maple",
-  "favicon": "https://media.brand.dev/ed1ea708-4249-4d42-9233-93fde61f32fc.jpg",
+  "favicon": "/images/favicon.svg",
   "colors": {
     "primary": "#ff5600",
     "light": "#ff5600",
@@ -43,6 +43,10 @@
         "label": "Go"
       },
       {
+        "href": "https://linkx.tr",
+        "label": "Managed Cloud"
+      },
+      {
         "href": "https://buymeacoffee.com/khaled.sadek",
         "label": "Support Me"
       }
@@ -58,7 +62,8 @@
             "pages": [
               "introduction",
               "installation",
-              "quickstart"
+              "quickstart",
+              "managed-cloud"
             ]
           },
           {
